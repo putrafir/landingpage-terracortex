@@ -88,6 +88,7 @@ const sensors = buildTerraCortexSensors(mats, {
   boom: excavator.parts.boomPivot,
   bucket: excavator.parts.bucketPivot,
   cab: excavator.parts.cab,
+  teethTip: excavator.parts.teethTip,
 });
 scene.add(sensors.stage);
 scene.add(sensors.packets);

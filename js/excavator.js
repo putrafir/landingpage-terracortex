@@ -426,7 +426,7 @@ export function buildProceduralExcavator(mats) {
         ),
       ),
     );
-    // Final drive motor armored hub cap
+    // Final drive motor armored hub cap + toothed sprocket ring + sideframe bolt studs
     g.add(
       shadowed(
         new THREE.Mesh(
@@ -435,12 +435,30 @@ export function buildProceduralExcavator(mats) {
         ),
       ),
     );
+    const sprockGear = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(gearShape(0.39, 0.45, 0.26, 18), { depth: 0.06, bevelEnabled: false })
+        .rotateY(Math.PI / 2)
+        .translate(outerSign * 0.28, 0.52, -1.72),
+      mats.steel,
+    );
+    g.add(shadowed(sprockGear));
+
+    const studs = [];
+    for (let i = 0; i < 12; i++) {
+      const z = mix(-1.25, 1.25, i / 11);
+      studs.push(
+        place(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6).rotateZ(Math.PI / 2), V(outerSign * 0.345, 0.68, z)),
+        place(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6).rotateZ(Math.PI / 2), V(outerSign * 0.345, 0.34, z)),
+      );
+    }
+    // Front track recoil tension spring cylinder visible behind idler
+    studs.push(place(new THREE.CylinderGeometry(0.085, 0.085, 0.55, 12).rotateX(Math.PI / 2), V(0, 0.52, 1.15)));
     // Step bars along outer side frame
-    const steps = [
+    studs.push(
       place(new THREE.BoxGeometry(0.08, 0.04, 0.68), V(outerSign * 0.36, 0.36, -0.35)),
       place(new THREE.BoxGeometry(0.08, 0.04, 0.68), V(outerSign * 0.36, 0.68, -0.35)),
-    ];
-    g.add(new THREE.Mesh(merge(steps), mats.steel));
+    );
+    g.add(new THREE.Mesh(merge(studs), mats.steel));
 
     return g;
   };
@@ -661,19 +679,53 @@ export function buildProceduralExcavator(mats) {
   hydraulicCore.add(pumpSpin);
 
   const pumpPistons = [];
+  const fanSpin = new THREE.Group();
+  fanSpin.position.set(0.46, 0.14, -0.72);
+  hydraulicCore.add(fanSpin);
   {
-    // V12 Mining Diesel Powerplant on +X side
+    // V12 Mining Diesel Powerplant on +X side with twin turbochargers, intercooler & shrouded cooling fan
     const engParts = [
       place(new THREE.BoxGeometry(0.78, 0.64, 1.18), V(0.46, 0.06, 0)),
       place(new THREE.BoxGeometry(0.52, 0.20, 1.06), V(0.46, 0.46, 0)),
+      // Crankcase oil pan ribs
+      place(new THREE.BoxGeometry(0.84, 0.12, 1.10), V(0.46, -0.24, 0)),
+      // 12 Valve head covers (V12 twin banks)
       ...Array.from({ length: 6 }, (_, i) =>
-        place(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 12), V(0.32, 0.59, -0.40 + i * 0.16)),
+        place(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 12), V(0.32, 0.59, -0.40 + i * 0.16)),
       ),
       ...Array.from({ length: 6 }, (_, i) =>
-        place(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 12), V(0.60, 0.59, -0.40 + i * 0.16)),
+        place(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 12), V(0.60, 0.59, -0.40 + i * 0.16)),
       ),
+      // Radiator shroud frame at rear of engine
+      place(new THREE.BoxGeometry(0.76, 0.72, 0.14), V(0.46, 0.14, -0.68)),
     ];
     hydraulicCore.add(shadowed(new THREE.Mesh(merge(engParts), mats.charcoal)));
+
+    // Twin Turbochargers + Intercooler stainless charge pipes + copper heat-exchanger core
+    const turboParts = [
+      place(new THREE.TorusGeometry(0.09, 0.042, 10, 18), V(0.26, 0.66, -0.18)),
+      place(new THREE.TorusGeometry(0.09, 0.042, 10, 18), V(0.66, 0.66, -0.18)),
+      place(new THREE.CylinderGeometry(0.045, 0.045, 0.52, 12).rotateZ(Math.PI / 2), V(0.46, 0.66, -0.18)),
+      // Charge air piping
+      place(new THREE.CylinderGeometry(0.036, 0.036, 0.62, 10).rotateX(Math.PI / 2), V(0.26, 0.68, -0.42)),
+      place(new THREE.CylinderGeometry(0.036, 0.036, 0.62, 10).rotateX(Math.PI / 2), V(0.66, 0.68, -0.42)),
+    ];
+    hydraulicCore.add(shadowed(new THREE.Mesh(merge(turboParts), mats.chrome)));
+    // Copper-finned radiator core + orange silicone turbo couplers
+    hydraulicCore.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.06).translate(0.46, 0.14, -0.76), mats.copper));
+    hydraulicCore.add(new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.08, 12).rotateX(Math.PI / 2).translate(0.26, 0.68, -0.58), mats.amber));
+    hydraulicCore.add(new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.08, 12).rotateX(Math.PI / 2).translate(0.66, 0.68, -0.58), mats.amber));
+
+    // Spinning 8-blade steel radiator cooling fan
+    const fanBlades = [new THREE.CylinderGeometry(0.08, 0.08, 0.07, 14).rotateX(Math.PI / 2)];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, a)).multiply(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.42, 0)),
+      );
+      fanBlades.push(place(new THREE.BoxGeometry(0.07, 0.24, 0.015), V(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0), q));
+    }
+    fanSpin.add(new THREE.Mesh(merge(fanBlades), mats.steel));
 
     // Axial-Piston Main Hydraulic Pump housing on -X side
     const pumpLathe = new THREE.LatheGeometry(
@@ -723,12 +775,33 @@ export function buildProceduralExcavator(mats) {
       pumpPistons.push(po);
     }
 
-    // Accumulator & Main Control Valve block
+    // Nitrogen-Charged Hydraulic Accumulator + Top Pressure Gauge + 6-Spool Main Control Valve (MCV)
     hydraulicCore.add(
       shadowed(new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.38, 8, 16).translate(-0.68, 0.16, 0.42), mats.emerald)),
     );
+    // Accumulator top hex neck & gauge dial
     hydraulicCore.add(
-      shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 0.48).translate(-0.14, 0.08, 0.50), mats.steel)),
+      shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.09, 6).translate(-0.68, 0.48, 0.42), mats.chrome)),
+    );
+    hydraulicCore.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.025, 16).rotateX(Math.PI / 2).translate(-0.68, 0.54, 0.44), mats.amber),
+    );
+
+    // 6-Spool MCV block with brass relief valve caps & braided high-pressure jumper hoses
+    const mcvParts = [place(new THREE.BoxGeometry(0.42, 0.26, 0.50), V(-0.14, 0.08, 0.50))];
+    for (let i = 0; i < 6; i++) {
+      const mz = mix(0.32, 0.68, i / 5);
+      mcvParts.push(place(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 8), V(-0.24, 0.25, mz)));
+      mcvParts.push(place(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 8), V(-0.04, 0.25, mz)));
+    }
+    hydraulicCore.add(shadowed(new THREE.Mesh(merge(mcvParts), mats.steel)));
+
+    // High-pressure braided hose jumpers connecting Pump -> MCV -> Accumulator
+    const jumperA = new THREE.CatmullRomCurve3([V(-0.42, 0.32, 0.20), V(-0.34, 0.46, 0.38), V(-0.18, 0.24, 0.48)]);
+    const jumperB = new THREE.CatmullRomCurve3([V(-0.48, 0.22, 0.24), V(-0.62, 0.34, 0.34), V(-0.68, 0.36, 0.42)]);
+    hydraulicCore.add(
+      shadowed(new THREE.Mesh(new THREE.TubeGeometry(jumperA, 14, 0.022, 8, false), mats.hoseBlack)),
+      shadowed(new THREE.Mesh(new THREE.TubeGeometry(jumperB, 14, 0.022, 8, false), mats.hoseBlack)),
     );
   }
   tagPickable(hydraulicCore, 'HYDRAULIC', 'Hydraulic Pump & PS1–PS4 Core');
@@ -758,11 +831,23 @@ export function buildProceduralExcavator(mats) {
       // Lower cab door sill
       place(new THREE.BoxGeometry(0.08, 0.36, cd), V(cw * 0.5 - 0.03, 0.22, 0)),
       place(new THREE.BoxGeometry(0.08, 0.36, cd), V(-cw * 0.5 + 0.03, 0.22, 0)),
-      // Operator seat + headrest + armrests + joysticks
+      // Operator seat + headrest + console armrests + dual joysticks + foot travel levers
       place(new THREE.BoxGeometry(0.48, 0.12, 0.50), V(0, 0.42, -0.18)),
       place(new THREE.BoxGeometry(0.46, 0.62, 0.11), V(0, 0.74, -0.40)),
-      place(new THREE.CylinderGeometry(0.018, 0.022, 0.28, 8), V(0.27, 0.62, 0.08)),
-      place(new THREE.CylinderGeometry(0.018, 0.022, 0.28, 8), V(-0.27, 0.62, 0.08)),
+      place(new THREE.BoxGeometry(0.24, 0.14, 0.09), V(0, 1.12, -0.40)),
+      place(new THREE.BoxGeometry(0.12, 0.12, 0.46), V(0.30, 0.54, -0.02)),
+      place(new THREE.BoxGeometry(0.12, 0.12, 0.46), V(-0.30, 0.54, -0.02)),
+      place(new THREE.CylinderGeometry(0.018, 0.022, 0.24, 8), V(0.30, 0.70, 0.14)),
+      place(new THREE.CylinderGeometry(0.018, 0.022, 0.24, 8), V(-0.30, 0.70, 0.14)),
+      // Foot travel pedals & levers at front floor
+      place(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 8), V(-0.12, 0.36, 0.42)),
+      place(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 8), V(0.12, 0.36, 0.42)),
+      // Roof HVAC air-conditioning unit
+      place(new THREE.BoxGeometry(0.56, 0.16, 0.44), V(0, ch + 0.12, -0.22)),
+      // Front windshield wiper arm + exterior side-view safety mirror bracket
+      place(new THREE.BoxGeometry(0.02, 0.48, 0.02), V(-0.12, 0.92, cd * 0.5 + 0.02), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.42))),
+      place(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6).rotateZ(Math.PI / 2), V(cw * 0.5 + 0.14, 1.18, cd * 0.5 - 0.06)),
+      place(new THREE.BoxGeometry(0.05, 0.22, 0.12), V(cw * 0.5 + 0.28, 1.14, cd * 0.5 - 0.06)),
     ];
     cab.add(shadowed(new THREE.Mesh(merge(frameParts), mats.charcoal)));
 
@@ -1025,14 +1110,53 @@ export function buildProceduralExcavator(mats) {
 
     // Cutting lip bar
     bucketMeshGroup.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.10, 0.16).translate(0, -0.94, -0.26), mats.charcoal)));
+
+    // Real Scooped Dark Basalt Ore Pile inside the bucket (dynamically fills during digging & lifts!)
+    const oreMat = new THREE.MeshStandardMaterial({
+      color: 0x262c34,
+      roughness: 0.88,
+      metalness: 0.18,
+      flatShading: true,
+    });
+    const oreRocks = [
+      place(new THREE.DodecahedronGeometry(0.36, 0), V(0.0, -0.62, 0.24), null, V(1.25, 0.78, 0.95)),
+      place(new THREE.DodecahedronGeometry(0.28, 0), V(-0.26, -0.56, 0.16), null, V(0.95, 0.85, 0.9)),
+      place(new THREE.DodecahedronGeometry(0.29, 0), V(0.27, -0.58, 0.18), null, V(1.0, 0.8, 0.85)),
+      place(new THREE.DodecahedronGeometry(0.22, 0), V(0.05, -0.42, 0.05), null, V(1.1, 0.65, 0.8)),
+      place(new THREE.DodecahedronGeometry(0.18, 0), V(-0.18, -0.44, -0.04), null, V(0.9, 0.7, 0.75)),
+    ];
+    const bucketLoad = shadowed(new THREE.Mesh(merge(oreRocks), oreMat));
+    bucketLoad.name = 'BucketOreLoad';
+    bucketLoad.scale.setScalar(0.0001);
+    bucketPivot.add(bucketLoad);
+
+    // Live world anchor right at the center digging tooth tip (for debris & sparks!)
+    const teethTip = new THREE.Object3D();
+    teethTip.position.set(0, -1.08, -0.48);
+    bucketPivot.add(teethTip);
+
+    bucketPivot.userData.bucketLoad = bucketLoad;
+    bucketPivot.userData.teethTip = teethTip;
   }
   tagPickable(bucketMeshGroup, 'BUCKET', 'XE4000 Ribbed Rock Bucket & Strata Encoder');
 
-  // ---- TELESCOPING HYDRAULIC CYLINDERS (Heavy Mining Cylinders) ----
+  // ---- TELESCOPING HYDRAULIC CYLINDERS + REAL 4-BAR BUCKET H-LINK ----
   const boomCylL = createCylinderPair(0.115, 1.50, 1.44, mats.charcoal, mats.chrome, mats.gunmetal);
   const boomCylR = createCylinderPair(0.115, 1.50, 1.44, mats.charcoal, mats.chrome, mats.gunmetal);
-  const armCyl = createCylinderPair(0.118, 1.66, 1.58, mats.charcoal, mats.chrome, mats.gunmetal);
+  const armCyl = createCylinderPair(0.118, 1.46, 1.40, mats.charcoal, mats.chrome, mats.gunmetal);
   const bktCyl = createCylinderPair(0.095, 1.72, 1.64, mats.charcoal, mats.chrome, mats.gunmetal);
+
+  // Articulated Rocker Dogbone Link connecting Arm lower boss -> Bucket top ear (mechanical realism!)
+  const rockerLink = new THREE.Group();
+  {
+    const barGeo = merge([
+      place(new THREE.BoxGeometry(0.07, 0.14, 0.82), V(0.24, 0, 0.41)),
+      place(new THREE.BoxGeometry(0.07, 0.14, 0.82), V(-0.24, 0, 0.41)),
+      place(new THREE.CylinderGeometry(0.07, 0.07, 0.56, 14).rotateZ(Math.PI / 2), V(0, 0, 0)),
+    ]);
+    rockerLink.add(shadowed(new THREE.Mesh(barGeo, mats.gunmetal)));
+  }
+  turret.add(rockerLink);
 
   turret.add(boomCylL.barrel, boomCylL.rod, boomCylR.barrel, boomCylR.rod);
   turret.add(armCyl.barrel, armCyl.rod, bktCyl.barrel, bktCyl.rod);
@@ -1048,6 +1172,7 @@ export function buildProceduralExcavator(mats) {
 
   const lugBktBase = new THREE.Object3D(); lugBktBase.position.set(0, 0.40, 0.32); armPivot.add(lugBktBase);
   const lugBktTop = new THREE.Object3D(); lugBktTop.position.set(0, 0.10, 0.46); bucketPivot.add(lugBktTop);
+  const lugRockerArm = new THREE.Object3D(); lugRockerArm.position.set(0, -1.62, 0.16); armPivot.add(lugRockerArm);
 
   const _wA = V(0, 0, 0);
   const _wB = V(0, 0, 0);
@@ -1073,8 +1198,10 @@ export function buildProceduralExcavator(mats) {
   function update(S, t, phaseOffset) {
     const ex = S.expl;
 
-    // Turret swing & exploded lift
+    // Turret swing, subtle realistic load dip under excavation bite, & exploded lift
     turret.rotation.y = S.swing;
+    const biteDip = (S.digAct || 0) * 0.022 + S.rock * 0.015 * Math.sin(t * 28.0);
+    turret.rotation.x = biteDip * (1 - ex);
     turret.position.y = 1.08 + ex * 0.62;
 
     // Track spread during full teardown
@@ -1108,10 +1235,11 @@ export function buildProceduralExcavator(mats) {
     counterweight.position.z = -ex * 0.92;
     oilTankGroup.position.x = -0.92 - ex * 0.62;
 
-    // Hydraulic pump core lifts out & spins!
+    // Hydraulic pump core lifts out & spins + radiator fan spins!
     hydraulicCore.position.y = 0.78 + S.pump * 1.18 + ex * 0.48;
     hydraulicCore.position.z = -1.16 - ex * 0.16;
     pumpSpin.rotation.y = t * (2.4 + S.stress * 6.5) + S.pump * 5.0;
+    fanSpin.rotation.z = t * (5.5 + S.stress * 9.0);
     pumpPistons.forEach((po, i) => {
       po.position.y = 0.24 + 0.038 * Math.sin(t * 9.5 + i * 0.9) * (0.4 + S.stress + S.pump);
     });
@@ -1136,11 +1264,28 @@ export function buildProceduralExcavator(mats) {
     bucketPivot.rotation.x = -S.bucket + rockJitter * 1.8;
     bucketPivot.position.y = -2.08 - ex * 0.36;
 
+    // Dynamically scale scooped ore load inside bucket during dig -> lift cycle
+    const loadAmt = (S.digLoad || 0) * (1 - ex);
+    if (bucketPivot.userData.bucketLoad) {
+      const sc = Math.max(0.0001, loadAmt);
+      bucketPivot.userData.bucketLoad.scale.set(sc, sc, sc);
+      bucketPivot.userData.bucketLoad.visible = loadAmt > 0.02;
+    }
+
     root.updateMatrixWorld(true);
     alignCyl(boomCylL, lugBoomBaseL, lugBoomTopL);
     alignCyl(boomCylR, lugBoomBaseR, lugBoomTopR);
     alignCyl(armCyl, lugArmBase, lugArmTop);
     alignCyl(bktCyl, lugBktBase, lugBktTop);
+
+    // Align 4-bar rocker link between Arm boss and Bucket top ear
+    lugRockerArm.getWorldPosition(_wA);
+    lugBktTop.getWorldPosition(_wB);
+    _lA.copy(_wA); turret.worldToLocal(_lA);
+    rockerLink.position.copy(_lA);
+    rockerLink.lookAt(_wB);
+    const rDist = _wA.distanceTo(_wB);
+    rockerLink.scale.set(1, 1, Math.max(0.2, rDist / 0.82));
   }
 
   return {
@@ -1154,6 +1299,7 @@ export function buildProceduralExcavator(mats) {
       boomPivot,
       armPivot,
       bucketPivot,
+      teethTip: bucketPivot.userData.teethTip,
     },
     update,
   };
