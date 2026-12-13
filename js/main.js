@@ -1,0 +1,884 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  DUR,
+  TR,
+  SECT,
+  clamp,
+  sample,
+  secAt,
+  pressureBar,
+  cavitationHz,
+  vibrationG,
+  oilTempC,
+  engineRpm,
+  bucketAngleDeg,
+  cmsiScore,
+  soilStrataLabel,
+} from './timeline.js';
+import { createMaterials, buildProceduralExcavator } from './excavator.js';
+import { buildTerraCortexSensors } from './sensors.js';
+import { createHybridGlbManager } from './glb-loader.js';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+/* ---------- Three.js Renderer & Luxury Automotive-Studio Lighting ---------- */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance',
+});
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.78;
+
+const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 140);
+
+// Dramatic overhead studio softbox key light (high contrast highlights like Roadster 3D)
+const overheadKey = new THREE.DirectionalLight(0xffffff, 2.9);
+overheadKey.position.set(5, 16, 7);
+overheadKey.castShadow = true;
+overheadKey.shadow.mapSize.set(2048, 2048);
+Object.assign(overheadKey.shadow.camera, {
+  left: -9.5,
+  right: 9.5,
+  top: 9.5,
+  bottom: -9.5,
+  near: 1,
+  far: 45,
+});
+overheadKey.shadow.bias = -0.0005;
+overheadKey.shadow.normalBias = 0.025;
+overheadKey.shadow.radius = 4;
+scene.add(overheadKey, overheadKey.target);
+
+// Cool silver-white studio edge rim lights to carve the black steel & chrome silhouette
+const rimBackLeft = new THREE.DirectionalLight(0xdce8f8, 1.55);
+rimBackLeft.position.set(-10, 6.5, -8);
+scene.add(rimBackLeft);
+
+const rimRight = new THREE.DirectionalLight(0x9ec5f0, 0.95);
+rimRight.position.set(11, 3.5, -5);
+scene.add(rimRight);
+
+// Subtle reactive amber bounce glow beneath bucket/chassis during high stress
+const reactiveGlow = new THREE.PointLight(0xff6b2c, 0.4, 14);
+reactiveGlow.position.set(1.2, 1.2, 4.2);
+scene.add(reactiveGlow);
+
+/* ---------- Build Studio XCMG XE4000 + 6 TerraCortex Sensors + Hybrid GLB ---------- */
+const mats = createMaterials();
+const excavator = buildProceduralExcavator(mats);
+scene.add(excavator.root);
+
+const sensors = buildTerraCortexSensors(mats, {
+  hydraulicCore: excavator.parts.hydraulicCore,
+  oilTank: excavator.parts.oilTankGroup,
+  boom: excavator.parts.boomPivot,
+  bucket: excavator.parts.bucketPivot,
+  cab: excavator.parts.cab,
+});
+scene.add(sensors.stage);
+scene.add(sensors.packets);
+
+const glbManager = createHybridGlbManager(scene, excavator.root);
+
+/* ---------- 3D Callout Labels (Minimal Laser Leader Lines) ---------- */
+const LABELS = {
+  alert: [
+    ['psArray', 'PS1–PS4 OVERLOAD', '348 BAR · CAVITATION 142 HZ', -24, -10],
+    ['imuNode', 'MPU6050 IMPACT', '2.45 G · HARD ROCK STRATA', 14, -12],
+    ['bktTeeth', 'STRATA CLASSIFIER', '1D-CNN+BiLSTM · HARD_ROCK', -22, 10],
+  ],
+  hydraulic: [
+    ['psArray', 'PS1–PS4 TRANSDUCERS', '100 HZ · 120–350 BAR ARRAY', -22, -11],
+    ['pumpCore', 'AXIAL-PISTON PUMP', '1D-CONV AE · AUC 0.8514', -24, 2],
+    ['oilTemp', 'NTC OIL MANIFOLD', 'THERMAL MONITOR · 61–79 °C', -20, 12],
+  ],
+  imu: [
+    ['imuNode', 'MPU6050 6-AXIS IMU', 'BOOM VIBRATION & STICK-SLIP', -22, -10],
+    ['boomCyl', 'TWIN BOOM CYLINDERS', 'DUAL TELEMETRY LOAD FEEDBACK', -24, 5],
+  ],
+  bucket: [
+    ['bktEncoder', 'BUCKET ROTARY ENCODER', '30°–85° LIVE DIGGING ANGLE', -22, -9],
+    ['bktTeeth', 'SOIL STRATA SENSING', 'SOFT · MEDIUM · CLAY · ROCK', -22, 8],
+  ],
+  edge: [
+    ['espEdge', 'ESP32 DEVKIT C V4', 'MQTT + SAE J1939 CAN-BUS EDGE', -22, -9],
+    ['cabHmi', 'IN-CAB HMI & OLED', 'SSD1306 · BUZZER · WARNING LED', -22, 7],
+  ],
+  all: [
+    ['pumpCore', 'HYDRAULIC PUMP CORE', 'PS1–PS4 + ACCUMULATOR + VALVE', -22, -13],
+    ['imuNode', 'MPU6050 IMU NODE', '6-AXIS BOOM VIBRATION', 8, -14],
+    ['espEdge', 'ESP32 EDGE & HMI', 'MQTT + J1939 + TABLET', -22, 10],
+    ['bktEncoder', 'BUCKET & STRATA', '1D-CNN+BiLSTM · 99.45% ACC', 8, 12],
+  ],
+};
+
+const tagWrap = $('tags');
+const leaders = $('leaders');
+const MAXT = 4;
+const tagEl = [];
+for (let i = 0; i < MAXT; i++) {
+  const d = document.createElement('div');
+  d.className = 'tag';
+  d.style.opacity = '0';
+  tagWrap.append(d);
+  const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  c.setAttribute('r', '2.8');
+  leaders.append(l, c);
+  tagEl.push({ d, l, c, key: '' });
+}
+
+/* ---------- Static Pro HUD & Bottom Dock Scaffolding ---------- */
+for (let i = 0; i < 40; i++) $('loadbar').append(document.createElement('i'));
+
+const SENSOR_ROWS = ['PS1 BOOM', 'PS2 ARM', 'PS3 MAIN', 'PS4 ACCUM', 'MPU6050', 'NTC OIL', 'ENG RPM', 'BKT ANG'];
+const senEls = SENSOR_ROWS.map(name => {
+  const d = document.createElement('div');
+  d.className = 'senrow';
+  d.innerHTML = `<span>${name}</span><u><i></i></u><s></s>`;
+  $('sensors').append(d);
+  return { d, i: d.querySelector('i'), s: d.querySelector('s') };
+});
+
+const SUBS = [
+  ['PS1–PS4 ARRAY', '100 HZ · 4-CH HYDRAULIC', 'LIVE', 'INSPECT'],
+  ['MPU6050 IMU', '6-AXIS · STICK-SLIP VIB', 'TRACKING', 'ISOLATED'],
+  ['1D-CNN + BiLSTM', 'STRATA · 99.45% ACC', '0.19 MS', 'SCANNING'],
+  ['ESP32 + J1939', 'MQTT · OLED + BUZZER', 'STREAM', 'OPEN'],
+  ['1D-CONV AE', 'ANOMALY · AUC 0.8514', '0.16 MS', 'ALERT'],
+  ['LANGGRAPH OPS', 'DTC · SAP MM · DISPATCH', 'STANDBY', 'ACTIVE'],
+];
+const subEls = SUBS.map((s, i) => {
+  const d = document.createElement('div');
+  d.className = 'sub';
+  d.innerHTML = `<span class="n">0${i + 1}</span><span>${s[0]}<i>${s[1]}</i></span><span class="ctag"></span>`;
+  $('subs').append(d);
+  return { d, tag: d.querySelector('.ctag') };
+});
+
+const ASM = {
+  HERO: 0.05,
+  HYDRAULIC: 5.65,
+  'BOOM IMU': 8.85,
+  BUCKET: 11.85,
+  'ESP32 EDGE': 14.55,
+  'ROCK ALERT': 2.85,
+};
+const DOCK_LABELS = {
+  HERO: 'Hero',
+  HYDRAULIC: 'Hydraulic',
+  'BOOM IMU': 'IMU',
+  BUCKET: 'Bucket',
+  'ESP32 EDGE': 'ESP32',
+  'ROCK ALERT': 'Alert',
+};
+const asmEls = {};
+const disEls = {};
+
+for (const k in ASM) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = DOCK_LABELS[k];
+  b.onclick = () => seekTo(ASM[k]);
+  $('asm').append(b);
+  asmEls[k] = b;
+}
+
+// Add an Exploded tab directly to the sleek bottom dock
+const explodeTab = document.createElement('button');
+explodeTab.type = 'button';
+explodeTab.textContent = 'Exploded';
+explodeTab.onclick = () => seekTo(17.5);
+$('asm').append(explodeTab);
+
+const manual = {};
+let manSec = null;
+let lastSec = null;
+const flag = k => {
+  if (k in manual) return manual[k];
+  const s = lastSec || SECT[0];
+  return k === 'LABELS' ? !!s.lab : (s.on || []).includes(k);
+};
+
+for (const k of ['LABELS', 'EXPLODED', 'DATA FLOW', 'TURNTABLE']) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = k;
+  b.onclick = () => {
+    manual[k] = !flag(k);
+    manSec = lastSec;
+  };
+  $('dis').append(b);
+  disEls[k] = b;
+}
+
+// Timeline tick marks along dock progress rail
+SECT.forEach((s, i) => {
+  if (!i || s.t === 21.2) return;
+  const e = document.createElement('em');
+  e.style.left = `${(s.t / DUR) * 100}%`;
+  $('rail').append(e);
+});
+
+/* ---------- Top Nav, Hero CTA & Roadster Switch Wiring ---------- */
+const hudToggle = $('hudToggle');
+if (!('switch' in HTMLInputElement.prototype)) {
+  hudToggle.setAttribute('role', 'switch');
+}
+hudToggle.addEventListener('change', () => {
+  document.body.classList.toggle('pro-hud', hudToggle.checked);
+  if (hudToggle.checked) {
+    hudToggle.setAttribute('aria-checked', 'true');
+  } else {
+    hudToggle.setAttribute('aria-checked', 'false');
+  }
+});
+
+document.querySelectorAll('.nav-link[data-jump]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.jump;
+    if (key in ASM) seekTo(ASM[key]);
+  });
+});
+
+$('navExplodeBtn').onclick = () => seekTo(17.5);
+$('heroCta').onclick = () => {
+  const sec = lastSec || SECT[0];
+  if (sec.b === 'HERO') seekTo(ASM.HYDRAULIC);
+  else if (sec.b === 'HYDRAULIC') seekTo(ASM['BOOM IMU']);
+  else if (sec.b === 'BOOM IMU') seekTo(ASM.BUCKET);
+  else if (sec.b === 'BUCKET') seekTo(ASM['ESP32 EDGE']);
+  else seekTo(ASM.HERO);
+};
+$('heroExplodeCta').onclick = () => {
+  const isExpl = flag('EXPLODED') || (lastSec && lastSec.det);
+  if (isExpl) {
+    seekTo(ASM.HERO);
+  } else {
+    seekTo(17.5);
+  }
+};
+$('insCloseBtn').onclick = () => seekTo(ASM.HERO);
+
+/* ---------- Live Pressure Waveform Renderer (shared for Pro HUD & Mini Inspector) ---------- */
+function renderWaveform(canvasEl, t) {
+  const w = canvasEl.clientWidth;
+  const h = canvasEl.clientHeight;
+  if (!w || !h) return;
+  const c = canvasEl.getContext('2d');
+  const dpr = Math.min(devicePixelRatio, 2);
+  if (canvasEl.width !== Math.round(w * dpr) || canvasEl.height !== Math.round(h * dpr)) {
+    canvasEl.width = Math.round(w * dpr);
+    canvasEl.height = Math.round(h * dpr);
+  }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+
+  c.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+  c.lineWidth = 1;
+  for (const y of [0.22, 0.56, 0.90]) {
+    c.beginPath();
+    c.moveTo(0, h * y);
+    c.lineTo(w, h * y);
+    c.stroke();
+  }
+
+  const threshY = h * (0.92 - ((285 - 100) / 270) * 0.78);
+  c.save();
+  c.setLineDash([4, 4]);
+  c.strokeStyle = 'rgba(255, 71, 87, 0.42)';
+  c.beginPath();
+  c.moveTo(0, threshY);
+  c.lineTo(w, threshY);
+  c.stroke();
+  c.restore();
+
+  const trace = (lag, col, lw) => {
+    c.strokeStyle = col;
+    c.lineWidth = lw;
+    c.beginPath();
+    for (let i = 0; i <= 84; i++) {
+      const tt = (((t - lag - ((84 - i) / 84) * 2.8) % DUR) + DUR) % DUR;
+      const v = clamp((pressureBar(tt) - 100) / 270, 0, 1);
+      const x = (i / 84) * (w - 6);
+      const y = h * (0.92 - v * 0.78);
+      if (i) c.lineTo(x, y);
+      else c.moveTo(x, y);
+    }
+    c.stroke();
+  };
+
+  trace(0.18, 'rgba(255, 255, 255, 0.25)', 1.0);
+  const pNow = pressureBar(t);
+  const activeCol = pNow > 285 ? '#ff4757' : '#f4b41a';
+  trace(0, activeCol, 1.8);
+
+  const vNow = clamp((pNow - 100) / 270, 0, 1);
+  c.fillStyle = activeCol;
+  c.beginPath();
+  c.arc(w - 6, h * (0.92 - vNow * 0.78), 3.0, 0, Math.PI * 2);
+  c.fill();
+}
+
+/* ---------- Viewport Resize ---------- */
+let W = 1;
+let H_ = 1;
+function resize() {
+  W = innerWidth;
+  H_ = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.setSize(W, H_, false);
+  camera.aspect = W / H_;
+  camera.updateProjectionMatrix();
+  leaders.setAttribute('viewBox', `0 0 ${W} ${H_}`);
+}
+addEventListener('resize', resize);
+resize();
+
+/* ---------- Input: Orbit, Scrub, Keyboard & Direct 3D Sensor Clicking ---------- */
+const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playT = prefersReduced ? 0.4 : 0;
+let playing = !prefersReduced;
+let orbitX = 0;
+let orbitY = 0;
+let orbitXs = 0;
+let orbitYs = 0;
+let drag = null;
+let dragMoved = 0;
+let scrub = false;
+
+function updatePlayIcon() {
+  $('pi').setAttribute('d', playing ? 'M2 1h3v10H2zM7 1h3v10H7z' : 'M3 1l8 5-8 5z');
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+}
+updatePlayIcon();
+
+const seekTo = t => {
+  playT = clamp(t, 0, DUR - 0.001);
+  orbitX *= 0.2;
+  orbitY *= 0.2;
+  for (const k in manual) delete manual[k];
+};
+
+$('play').onclick = () => {
+  playing = !playing;
+  updatePlayIcon();
+};
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const hoverTip = $('hoverTip');
+
+function pickAt(clientX, clientY) {
+  ndc.set((clientX / W) * 2 - 1, -(clientY / H_) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(excavator.root.children, true);
+  for (const hit of hits) {
+    if (hit.object.visible && hit.object.userData?.pickKey) {
+      return hit.object.userData;
+    }
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  drag = [e.clientX, e.clientY];
+  dragMoved = 0;
+  canvas.classList.add('drag');
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (drag) {
+    const dx = e.clientX - drag[0];
+    const dy = e.clientY - drag[1];
+    dragMoved += Math.hypot(dx, dy);
+    orbitX -= dx * 0.006;
+    orbitY = clamp(orbitY + dy * 0.0045, -0.45, 0.85);
+    drag = [e.clientX, e.clientY];
+    hoverTip.style.opacity = '0';
+    return;
+  }
+  const hit = pickAt(e.clientX, e.clientY);
+  if (hit) {
+    canvas.classList.add('pick');
+    hoverTip.innerHTML = `<span>INSPECT</span>${hit.pickLabel}`;
+    hoverTip.style.transform = `translate(${Math.min(e.clientX + 14, W - 260)}px, ${Math.max(e.clientY - 36, 12)}px)`;
+    hoverTip.style.opacity = '1';
+  } else {
+    canvas.classList.remove('pick');
+    hoverTip.style.opacity = '0';
+  }
+});
+
+const endDrag = e => {
+  if (drag && dragMoved < 6) {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (hit && hit.pickKey in ASM) {
+      seekTo(ASM[hit.pickKey] + 0.55);
+    }
+  }
+  drag = null;
+  canvas.classList.remove('drag');
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', () => {
+  drag = null;
+  canvas.classList.remove('drag');
+});
+canvas.addEventListener('pointerleave', () => {
+  hoverTip.style.opacity = '0';
+});
+
+const rail = $('rail');
+const railX = e => {
+  const r = rail.getBoundingClientRect();
+  playT = clamp((e.clientX - r.left) / r.width, 0, 0.9999) * DUR;
+};
+rail.addEventListener('pointerdown', e => {
+  scrub = true;
+  rail.setPointerCapture(e.pointerId);
+  railX(e);
+});
+rail.addEventListener('pointermove', e => {
+  if (scrub) railX(e);
+});
+rail.addEventListener('pointerup', () => (scrub = false));
+rail.addEventListener('pointercancel', () => (scrub = false));
+rail.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') seekTo((playT + 1) % DUR);
+  if (e.key === 'ArrowLeft') seekTo((playT - 1 + DUR) % DUR);
+});
+
+addEventListener('keydown', e => {
+  if ($('glbDialog').open) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    $('play').click();
+  } else if (e.key === 'h' || e.key === 'H') {
+    hudToggle.checked = !hudToggle.checked;
+    hudToggle.dispatchEvent(new Event('change'));
+  } else if (e.key === 'e' || e.key === 'E') {
+    manual.EXPLODED = !flag('EXPLODED');
+    manSec = lastSec;
+  }
+});
+
+/* ---------- Hybrid .GLB Modal Dialog & Drag-and-Drop Wiring ---------- */
+const glbDialog = $('glbDialog');
+const glbStatus = $('glbStatus');
+const meshList = $('meshList');
+const rigBadge = $('rigBadge');
+
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, d) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOut = false;
+  glbDialog.addEventListener('pointerdown', e => {
+    pressedOut = outside(e, glbDialog);
+  });
+  glbDialog.addEventListener('pointerup', e => {
+    if (pressedOut && outside(e, glbDialog)) glbDialog.close();
+  });
+}
+
+$('openGlbBtn').onclick = () => glbDialog.showModal();
+$('closeGlbBtn').onclick = () => glbDialog.close();
+$('doneGlbBtn').onclick = () => glbDialog.close();
+
+function showGlbInfo(info) {
+  const boundKeys = Object.entries(info.bound)
+    .filter(([, v]) => !!v)
+    .map(([k, v]) => `${k.toUpperCase()}→${v}`);
+  glbStatus.innerHTML = `Active Hybrid Rig: <b>${info.filename}</b> (${info.meshCount} nodes) · Sensor Rig locked on.`;
+  rigBadge.textContent = `HYBRID GLB · ${info.filename.toUpperCase()}`;
+  meshList.textContent =
+    (boundKeys.length
+      ? `Auto-Bound Articulated Joints:\n${boundKeys.join(' | ')}\n\n`
+      : 'Single-mesh or custom hierarchy detected — TerraCortex Sensor Rig & X-Ray Cutaway active.\n\n') +
+    `Discovered Nodes:\n${info.meshNames.join(', ') || '(unnamed meshes)'}`;
+}
+
+async function handleGlbFile(file) {
+  if (!file) return;
+  glbStatus.textContent = `Loading ${file.name}...`;
+  try {
+    const info = await glbManager.loadFromFile(file);
+    showGlbInfo(info);
+  } catch (err) {
+    glbStatus.innerHTML = `<b style="color:var(--danger)">Failed to load ${file.name}:</b> ${err?.message || 'Invalid GLB/GLTF file'}`;
+  }
+}
+
+$('glbFileInput').addEventListener('change', e => handleGlbFile(e.target.files?.[0]));
+
+$('useProceduralBtn').onclick = () => {
+  glbManager.useProcedural();
+  glbStatus.innerHTML = 'Active Rig: <b>Built-in Studio XCMG XE4000</b> (6 articulated TerraCortex sensor modules attached).';
+  rigBadge.textContent = 'XCMG XE4000';
+};
+
+$('rotBtns').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-rot]');
+  if (!btn) return;
+  const deg = Number(btn.dataset.rot);
+  glbManager.setRotationY(deg);
+  $('rotVal').textContent = `${deg}°`;
+  [...$('rotBtns').children].forEach(b => b.classList.toggle('on', b === btn));
+});
+
+$('scaleSlider').addEventListener('input', e => {
+  const v = Number(e.target.value);
+  glbManager.setUserScale(v);
+  $('scaleVal').textContent = `${v.toFixed(2)}×`;
+});
+
+$('xraySlider').addEventListener('input', e => {
+  const v = Number(e.target.value);
+  glbManager.setXrayOpacity(v);
+  $('xrayVal').textContent = `${Math.round(v * 100)}%`;
+});
+
+const dropOverlay = $('dropOverlay');
+let dragDepth = 0;
+addEventListener('dragenter', e => {
+  e.preventDefault();
+  dragDepth++;
+  dropOverlay.classList.add('show');
+});
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) dropOverlay.classList.remove('show');
+});
+addEventListener('drop', e => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropOverlay.classList.remove('show');
+  const file = [...(e.dataTransfer?.files || [])].find(f => /\.(glb|gltf)$/i.test(f.name));
+  if (file) handleGlbFile(file);
+});
+
+fetch('./assets/excavator.glb', { method: 'HEAD' })
+  .then(r => (r.ok ? glbManager.loadFromUrl('./assets/excavator.glb', 'excavator.glb') : null))
+  .then(info => {
+    if (info) showGlbInfo(info);
+  })
+  .catch(() => {});
+
+/* ---------- Per-Frame Simulation & Dual-Mode HUD Update ---------- */
+const S = {};
+const tmp = V(0, 0, 0);
+const fmtDeg = v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`;
+const setTxt = (el, v) => {
+  if (el && el.textContent !== v) el.textContent = v;
+};
+
+let telemetrySnap = { bar: 160, cav: 28, vib: 0.6, temp: 64, rpm: 1320, bkt: 48, cmsi: 32, strata: 'SOFT_SOIL' };
+
+function apply(t, wall) {
+  for (const k in TR) S[k] = sample(TR[k], t);
+  const sec = secAt(t);
+  if (sec !== lastSec) {
+    lastSec = sec;
+    if (manSec && manSec !== sec) {
+      for (const k in manual) delete manual[k];
+      manSec = null;
+    }
+  }
+
+  if ('EXPLODED' in manual) {
+    S.expl = manual.EXPLODED ? 1 : sec.det ? 0 : S.expl;
+    if (manual.EXPLODED) {
+      S.hood = 1;
+      S.pump = 1;
+      S.edgeIso = 1;
+    }
+  }
+
+  telemetrySnap = {
+    bar: pressureBar(t),
+    cav: cavitationHz(t),
+    vib: vibrationG(t),
+    temp: oilTempC(t),
+    rpm: engineRpm(t),
+    bkt: bucketAngleDeg(t),
+    cmsi: cmsiScore(t),
+    strata: soilStrataLabel(t),
+  };
+
+  // Reactive studio under-glow intensifies softly during rock anomaly
+  reactiveGlow.intensity = 0.25 + S.rock * 2.2;
+  reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
+
+  const trackPhase = t * 0.04 * S.trackV;
+  excavator.update(S, t, trackPhase);
+  glbManager.update(S);
+  sensors.update(S, t, telemetrySnap, flag('DATA FLOW'));
+
+  // Camera spherical orbit with smooth damping
+  orbitXs += (orbitX - orbitXs) * 0.12;
+  orbitYs += (orbitY - orbitYs) * 0.12;
+  const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
+  const az = S.az + turn + orbitXs;
+  const el = clamp(S.el + orbitYs, 0.06, 1.15);
+  const portrait = clamp(1.38 / camera.aspect, 1, 2.05);
+  const d = S.dist * portrait;
+
+  // When Pro HUD drawers are open, re-center hero target cleanly between side panels
+  const proMode = document.body.classList.contains('pro-hud');
+  const tx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
+  const tz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
+
+  const tg = tmp.set(tx, S.ty, tz);
+  camera.position.set(
+    tg.x + Math.sin(az) * Math.cos(el) * d,
+    tg.y + Math.sin(el) * d,
+    tg.z + Math.cos(az) * Math.cos(el) * d,
+  );
+  camera.lookAt(tg);
+}
+
+function hud(t) {
+  const sec = lastSec || SECT[0];
+  const tm = telemetrySnap;
+  const isAnom = tm.bar > 285 || tm.cmsi >= 82;
+  const det = !!sec.det || flag('EXPLODED');
+  const proMode = document.body.classList.contains('pro-hud');
+
+  // Top nav live status dot & label
+  $('topDot').className = `dot${isAnom ? ' crit' : sec.hot ? ' hot' : ''}`;
+  setTxt($('topUnitStatus'), isAnom ? 'ANOMALY · CMSI ' + tm.cmsi : `XE4000 · ${sec.st}`);
+
+  // Editorial Hero Typography (morphs per active section)
+  setTxt($('heroEyebrow'), sec.eyebrow || 'XCMG XE4000 · OPERATIONS INTELLIGENCE');
+  setTxt($('heroLine1'), sec.line1 || 'COMMAND');
+  setTxt($('heroLine2'), sec.line2 || 'THE MACHINE');
+  setTxt($('heroSub'), sec.sub || 'AI operations intelligence for heavy mining fleets, redefined.');
+  setTxt($('heroCta'), sec.b === 'HERO' ? 'Inspect Sensors' : 'Next Sensor →');
+  setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
+
+  // Micro telemetry strip
+  setTxt($('microCmsi'), `${tm.cmsi} / 100`);
+  $('microCmsi').style.color = isAnom ? 'var(--danger)' : tm.cmsi > 65 ? 'var(--gold)' : '#ffffff';
+  setTxt($('microBar'), `${Math.round(tm.bar)} BAR`);
+  setTxt($('microStrata'), tm.strata);
+  $('microStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
+
+  // Contextual Right-Side Glass Inspector Card (shown when inspecting a sensor in Showcase Mode)
+  const insCard = $('inspectorCard');
+  if (sec.ins && !proMode) {
+    insCard.classList.add('show');
+    setTxt($('insKicker'), sec.ins.kicker);
+    setTxt($('insTitle'), sec.ins.title);
+    setTxt($('insDesc'), sec.ins.desc);
+    setTxt($('insM1Label'), sec.ins.m1);
+    setTxt($('insM2Label'), sec.ins.m2);
+    setTxt($('insM3Label'), sec.ins.m3);
+    setTxt($('insAdvText'), sec.ins.adv);
+
+    // Populate contextual live metric values per active module
+    if (sec.b === 'HYDRAULIC') {
+      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+      setTxt($('insM2Val'), `${tm.temp.toFixed(1)} °C`);
+      setTxt($('insM3Val'), '0.8514');
+    } else if (sec.b === 'BOOM IMU') {
+      setTxt($('insM1Val'), `${tm.vib.toFixed(2)} G`);
+      setTxt($('insM2Val'), fmtDeg(S.boom * 57.3));
+      setTxt($('insM3Val'), '35 HZ');
+    } else if (sec.b === 'BUCKET') {
+      setTxt($('insM1Val'), tm.strata);
+      setTxt($('insM2Val'), `${tm.bkt}°`);
+      setTxt($('insM3Val'), '0.9945');
+    } else if (sec.b === 'ESP32 EDGE') {
+      setTxt($('insM1Val'), '0.78 MS');
+      setTxt($('insM2Val'), `${tm.rpm}`);
+      setTxt($('insM3Val'), 'MQTT LIVE');
+    } else if (sec.det) {
+      setTxt($('insM1Val'), '6 NODES');
+      setTxt($('insM2Val'), '2 ONNX');
+      setTxt($('insM3Val'), 'EXPLODED');
+    } else {
+      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+      setTxt($('insM2Val'), `${tm.cav} HZ`);
+      setTxt($('insM3Val'), `${tm.cmsi} / 100`);
+    }
+    renderWaveform($('miniChart'), t);
+  } else {
+    insCard.classList.remove('show');
+  }
+
+  // Bottom dock progress & log line
+  const pct = (t / DUR) * 100;
+  $('fill').style.width = `${pct}%`;
+  $('knob').style.left = `${pct}%`;
+  $('rail').setAttribute('aria-valuenow', String(Math.floor(t)));
+  setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
+  setTxt($('msg'), sec.log);
+
+  // Active states on bottom dock tabs & top nav
+  for (const k in asmEls) {
+    asmEls[k].classList.toggle('on', !det && sec.b === k);
+  }
+  explodeTab.classList.toggle('on', det);
+
+  document.querySelectorAll('.nav-link[data-jump]').forEach(btn => {
+    const k = btn.dataset.jump;
+    btn.classList.toggle('on', !det && (sec.b === k || (k === 'HYDRAULIC' && ['HYDRAULIC', 'BOOM IMU', 'BUCKET', 'ESP32 EDGE'].includes(sec.b))));
+  });
+  $('navExplodeBtn').classList.toggle('on', det);
+
+  // Pro HUD Drawers (updated cleanly when visible)
+  if (proMode) {
+    setTxt($('loadv'), `${tm.cmsi} / 100`);
+    const loadRatio = tm.cmsi / 100;
+    [...$('loadbar').children].forEach((b, i) => {
+      const on = i / 40 < loadRatio;
+      b.style.background = on
+        ? i > 31
+          ? 'var(--danger)'
+          : i > 20
+            ? 'var(--amber)'
+            : '#ffffff'
+        : '';
+    });
+
+    setTxt($('barVal'), String(Math.round(tm.bar)));
+    setTxt($('cavVal'), String(tm.cav));
+    setTxt($('aeState'), isAnom ? '1D-CONV AE ANOMALY' : '1D-CONV AE NOMINAL');
+    $('aeState').style.color = isAnom ? 'var(--danger)' : 'var(--emerald)';
+    renderWaveform($('chart'), t);
+
+    setTxt($('oilVal'), `${tm.temp.toFixed(1)} °C`);
+    setTxt($('rpmVal'), `${tm.rpm} RPM`);
+    setTxt($('vibVal'), `${tm.vib.toFixed(2)} G`);
+    const alpha = isAnom ? (1.85 + 0.62 * Math.sin(t * 4.5)).toFixed(2) : (0.24 + 0.14 * S.stress).toFixed(2);
+    setTxt($('alphaVal'), alpha);
+    setTxt($('rt'), `00:00:${String(Math.floor(t)).padStart(2, '0')}`);
+
+    setTxt($('ddStrata'), tm.strata);
+    $('ddStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
+    setTxt($('ddBucket'), `${tm.bkt}°`);
+    const boomDeg = S.boom * 57.3;
+    const swingDeg = S.swing * 57.3;
+    setTxt($('ddBoom'), fmtDeg(boomDeg));
+    setTxt($('ddSwing'), fmtDeg(swingDeg));
+    $('hg').setAttribute('transform', `rotate(${(swingDeg * 0.7).toFixed(1)}) translate(0 ${((boomDeg - 22) * 0.75).toFixed(1)})`);
+
+    const vals = [
+      { p: (tm.bar - 100) / 260, txt: `${Math.round(tm.bar)} BAR` },
+      { p: (tm.bar * 0.92 - 100) / 260, txt: `${Math.round(tm.bar * 0.92)} BAR` },
+      { p: (tm.bar * 0.97 - 100) / 260, txt: `${Math.round(tm.bar * 0.97)} BAR` },
+      { p: clamp((135 - S.rock * 38) / 160, 0.2, 0.95), txt: `${Math.round(135 - S.rock * 38)} BAR` },
+      { p: tm.vib / 3.0, txt: `${tm.vib.toFixed(2)} G` },
+      { p: (tm.temp - 40) / 50, txt: `${Math.round(tm.temp)} °C` },
+      { p: (tm.rpm - 900) / 1100, txt: `${tm.rpm}` },
+      { p: tm.bkt / 90, txt: `${tm.bkt}°` },
+    ];
+    senEls.forEach((row, i) => {
+      row.d.classList.toggle('det', det);
+      if (det) {
+        setTxt(row.s, 'EXPLODED');
+        return;
+      }
+      const v = clamp(vals[i].p, 0.08, 1);
+      row.i.style.width = `${Math.round(v * 100)}%`;
+      row.i.style.background = v > 0.78 ? 'var(--danger)' : v > 0.6 ? 'var(--amber)' : 'var(--cyan)';
+      setTxt(row.s, vals[i].txt);
+    });
+    const stg = $('sentag');
+    setTxt(stg, det ? 'EXPLODED' : isAnom ? 'OVERLOAD' : sec.tag);
+    stg.className = `ctag${isAnom ? ' crit' : sec.hot || det ? ' hot' : ''}`;
+
+    subEls.forEach((s, i) => {
+      const active = sec.subIdx === i || (isAnom && i === 4) || (t >= 21.2 && i === 5);
+      s.d.classList.toggle('on', active);
+      let txt = SUBS[i][2];
+      if (det) txt = 'EXPLODED';
+      else if (active) txt = SUBS[i][3];
+      setTxt(s.tag, txt);
+      s.tag.className = `ctag${isAnom && i === 4 ? ' crit' : active || det ? ' hot' : txt === 'STANDBY' ? ' idle' : ''}`;
+    });
+
+    for (const k in disEls) {
+      disEls[k].classList.toggle('on', flag(k));
+    }
+  }
+
+  // Project 3D sensor anchors to crisp SVG leader lines & floating callouts
+  const want = flag('LABELS') ? LABELS[sec.lab] || LABELS.all : [];
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const leftBound = proMode ? 31 * rem : 38 * rem;
+  const rightBound = proMode ? W - 31 * rem : sec.ins ? W - 35 * rem : W - 6 * rem;
+
+  tagEl.forEach((e, i) => {
+    const l = want[i];
+    if (!l || !sensors.anchors[l[0]]) {
+      e.d.style.opacity = '0';
+      e.l.setAttribute('opacity', '0');
+      e.c.setAttribute('opacity', '0');
+      return;
+    }
+    if (e.key !== l[1]) {
+      e.key = l[1];
+      e.d.innerHTML = `<b></b>${l[1]}<i>${l[2]}</i>`;
+    }
+    sensors.anchors[l[0]].updateWorldMatrix(true, false);
+    tmp.setFromMatrixPosition(sensors.anchors[l[0]].matrixWorld).project(camera);
+    const x = ((tmp.x + 1) / 2) * W;
+    const y = ((1 - tmp.y) / 2) * H_;
+    const left = l[3] < 0;
+    const boxW = e.d.offsetWidth || 168;
+    const lx = clamp(W / 2 + l[3] * rem * 0.78 + (x - W / 2) * 0.22, leftBound, Math.max(leftBound + 40, rightBound));
+    const ly = clamp(H_ / 2 + l[4] * rem * 1.15, 10.5 * rem, H_ - 14.5 * rem);
+    const tx = clamp(left ? lx - boxW : lx, leftBound, Math.max(leftBound, rightBound - boxW));
+    e.d.style.transform = `translate(${tx}px, ${ly - 0.55 * rem}px)`;
+    e.d.style.opacity = '1';
+
+    const endx = x < tx ? tx : x > tx + boxW ? tx + boxW : tx + boxW * 0.5;
+    e.l.setAttribute('x1', x.toFixed(1));
+    e.l.setAttribute('y1', y.toFixed(1));
+    e.l.setAttribute('x2', endx.toFixed(1));
+    e.l.setAttribute('y2', ly.toFixed(1));
+    e.l.setAttribute('opacity', '0.78');
+    e.c.setAttribute('cx', x.toFixed(1));
+    e.c.setAttribute('cy', y.toFixed(1));
+    e.c.setAttribute('opacity', '1');
+  });
+}
+
+/* ---------- Animation Loop ---------- */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (playing && !scrub) {
+    playT = (playT + dt) % DUR;
+  }
+  apply(playT, now / 1000);
+  renderer.render(scene, camera);
+  hud(playT);
+  requestAnimationFrame(loop);
+}
+
+document.fonts.ready.then(() => {
+  apply(playT, performance.now() / 1000);
+  hud(playT);
+});
+requestAnimationFrame(loop);

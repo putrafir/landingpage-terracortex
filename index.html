@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TerraCortex XE4000 — 3D Operations Intelligence</title>
+  <meta name="description" content="Luxury dark studio 3D interactive field simulator for TerraCortex XCMG XE4000 mining excavator with real-time IoT sensor telemetry and Hybrid .GLB support." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main class="stage">
+    <!-- Atmospheric Studio Lights & Monumental Outlined Watermark (Behind 3D Canvas) -->
+    <div class="studio-spot" aria-hidden="true"></div>
+    <div class="watermark" aria-hidden="true" id="watermark">TERRACORTEX</div>
+
+    <!-- Full-Viewport Interactive 3D Canvas -->
+    <canvas id="gl" aria-label="Interactive 3D XCMG XE4000 Excavator Viewport"></canvas>
+    <svg id="leaders" aria-hidden="true"></svg>
+    <div id="tags" aria-hidden="true"></div>
+    <div id="hoverTip" role="status" aria-live="polite"></div>
+
+    <!-- Minimal Luxury Top Navigation Bar (Roadster 3D Inspired) -->
+    <header class="topnav">
+      <nav class="nav-links" aria-label="Primary simulator sections">
+        <button type="button" class="nav-link on" data-jump="HERO">Overview</button>
+        <button type="button" class="nav-link" data-jump="HYDRAULIC">Sensors</button>
+        <button type="button" class="nav-link" data-jump="ROCK ALERT">AI Engine</button>
+        <button type="button" class="nav-link" id="navExplodeBtn">Exploded</button>
+      </nav>
+
+      <div class="brand-emblem" aria-label="TerraCortex">
+        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M20.5 3L9 20h8.5L15 33l12-17h-8.5L20.5 3Z" fill="currentColor" />
+        </svg>
+      </div>
+
+      <div class="nav-right">
+        <span class="unit-pill"><span class="dot" id="topDot"></span><span id="topUnitStatus">XE4000 LIVE</span></span>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <button type="button" class="nav-action" id="openGlbBtn">Load .GLB</button>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <label class="hud-switch" title="Toggle Full Engineering Telemetry HUD">
+          <span>HUD</span>
+          <input type="checkbox" id="hudToggle" switch aria-label="Toggle Full Engineering Telemetry HUD" />
+        </label>
+      </div>
+    </header>
+
+    <!-- Editorial Hero Copy (Left Float — Clean Roadster Typography) -->
+    <section class="hero-copy" id="heroCopy">
+      <div class="hero-eyebrow" id="heroEyebrow">XCMG XE4000 · OPERATIONS INTELLIGENCE</div>
+      <h1 class="hero-title">
+        <span id="heroLine1">COMMAND</span>
+        <span id="heroLine2">THE MACHINE</span>
+      </h1>
+      <p class="hero-sub" id="heroSub">AI operations intelligence for heavy mining fleets, redefined.</p>
+
+      <div class="hero-actions">
+        <button type="button" class="pill-cta" id="heroCta">Inspect Sensors</button>
+        <button type="button" class="pill-ghost" id="heroExplodeCta">Explode Rig</button>
+      </div>
+
+      <div class="micro-telemetry" aria-label="Live telemetry summary">
+        <div><span>CMSI</span><b id="microCmsi">32</b></div>
+        <div><span>PRESSURE</span><b id="microBar">162 BAR</b></div>
+        <div><span>STRATA</span><b id="microStrata">SOFT_SOIL</b></div>
+        <div><span>ONNX P95</span><b>0.78 MS</b></div>
+      </div>
+    </section>
+
+    <!-- Contextual Active Sensor Inspector Card (Right Float — Appears During Inspection) -->
+    <aside class="inspector-card" id="inspectorCard" aria-label="Active sensor telemetry inspector">
+      <div class="ins-top">
+        <div>
+          <div class="ins-kicker" id="insKicker">SENSOR MODULE · 01</div>
+          <h2 class="ins-title" id="insTitle">PS1–PS4 Hydraulic Array</h2>
+        </div>
+        <button type="button" class="ins-close" id="insCloseBtn" aria-label="Return to overview">×</button>
+      </div>
+      <p class="ins-desc" id="insDesc">Real-time 100 Hz hydraulic pressure &amp; cavitation monitoring feeding the 1D-Conv Autoencoder.</p>
+      <div class="ins-metrics">
+        <div><span id="insM1Label">PRESSURE</span><b id="insM1Val">162 BAR</b></div>
+        <div><span id="insM2Label">CAVITATION</span><b id="insM2Val">28 HZ</b></div>
+        <div><span id="insM3Label">STATUS</span><b id="insM3Val">NOMINAL</b></div>
+      </div>
+      <canvas id="miniChart" class="ins-chart" aria-label="Live sensor pressure waveform"></canvas>
+      <div class="ins-advisory">
+        <span class="adv-tag">LANGGRAPH OPS</span>
+        <span id="insAdvText">Telemetry nominal. Severity-weighted maintenance schedule on track.</span>
+      </div>
+    </aside>
+
+    <!-- Toggleable Pro Engineering Telemetry HUD Drawers (Revealed via Top-Right HUD Switch) -->
+    <div class="pro-overlay" aria-label="Full Engineering Telemetry HUD">
+      <section class="glass-panel pro-left">
+        <div class="gp-head">
+          <span>HYDRAULIC &amp; CMSI TELEMETRY</span>
+          <span class="ctag" id="sentag">NOMINAL</span>
+        </div>
+
+        <div class="cmsi-strip">
+          <div class="cmsi-row"><span>CMSI STRESS LOAD</span><b id="loadv">32 / 100</b></div>
+          <div id="loadbar" aria-hidden="true"></div>
+        </div>
+
+        <div class="kpi-pair">
+          <div><div class="kpi-num"><span id="barVal">162</span><small>BAR</small></div><div class="kpi-lab">PRESSURE PS1–PS4</div></div>
+          <div><div class="kpi-num"><span id="cavVal">28</span><small>HZ</small></div><div class="kpi-lab">CAVITATION</div></div>
+        </div>
+        <canvas id="chart" aria-label="Full hydraulic pressure waveform"></canvas>
+        <div class="gp-foot"><span>SAMPLE <b>100 HZ</b></span><span id="aeState">1D-CONV AE NOMINAL</span></div>
+
+        <div class="tri-stats">
+          <div><span>OIL TEMP</span><b id="oilVal">65.0 °C</b></div>
+          <div><span>ENGINE</span><b id="rpmVal">1320 RPM</b></div>
+          <div><span>IMU VIB</span><b id="vibVal">0.62 G</b></div>
+          <div><span>ANOM α</span><b id="alphaVal">0.24</b></div>
+        </div>
+
+        <div class="gp-subhead">ESP32 · 8 LIVE CHANNELS</div>
+        <div id="sensors"></div>
+      </section>
+
+      <section class="glass-panel pro-right">
+        <div class="gp-head">
+          <span>STRATA &amp; AI SUBSYSTEMS</span>
+          <span id="rt" class="mono-dim">00:00:00</span>
+        </div>
+
+        <div class="dep">
+          <svg id="hor" viewBox="-50 -50 100 100" aria-hidden="true">
+            <defs><clipPath id="hc"><circle r="47" /></clipPath></defs>
+            <circle r="47" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" />
+            <g clip-path="url(#hc)">
+              <g id="hg">
+                <rect x="-80" y="0" width="160" height="90" fill="rgba(255,255,255,0.08)" />
+                <line x1="-80" x2="80" stroke="#22d3ee" stroke-width="1.2" />
+              </g>
+            </g>
+            <path d="M-18 0h11l4 5 4-5h13" fill="none" stroke="#ff6b2c" stroke-width="2" />
+          </svg>
+          <dl>
+            <dt>STRATA</dt><dd id="ddStrata">SOFT_SOIL</dd>
+            <dt>BUCKET</dt><dd id="ddBucket">48°</dd>
+            <dt>BOOM</dt><dd id="ddBoom">+24.1°</dd>
+            <dt>SWING</dt><dd id="ddSwing">+08.0°</dd>
+          </dl>
+        </div>
+
+        <div class="gp-subhead">DISPLAY OVERLAYS</div>
+        <div class="dis-grid" id="dis"></div>
+
+        <div class="gp-subhead">NEURAL PERCEPTION &amp; OPS STACK</div>
+        <div id="subs"></div>
+      </section>
+    </div>
+
+    <!-- Bottom Floating Frosted Glass Interactive Dock -->
+    <footer class="bottom-bar">
+      <div class="dock-shell">
+        <button type="button" id="play" class="dock-play" aria-label="Pause">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path id="pi" d="M2 1h3v10H2zM7 1h3v10H7z" /></svg>
+        </button>
+
+        <div class="dock-tabs" id="asm" role="group" aria-label="Excavator assemblies and sensors"></div>
+
+        <div class="dock-meta">
+          <span id="tc">00:00 / 00:25</span>
+        </div>
+
+        <div id="rail" class="dock-rail" role="slider" tabindex="0" aria-label="Timeline scrubber" aria-valuemin="0" aria-valuemax="25" aria-valuenow="0">
+          <div class="rail-bg"></div>
+          <div id="fill" class="rail-fill"></div>
+          <div id="knob" class="rail-knob"></div>
+        </div>
+      </div>
+
+      <div class="scroll-cue">
+        <span id="rigBadge">XCMG XE4000</span>
+        <span class="cue-sep">·</span>
+        <span id="msg">CLICK ANY 3D SENSOR TO INSPECT · DRAG TO ORBIT</span>
+      </div>
+    </footer>
+  </main>
+
+  <div id="dropOverlay" aria-hidden="true">
+    <div>
+      DROP EXCAVATOR .GLB / .GLTF HERE
+      <small>Auto-normalizes scale, mounts TerraCortex sensors &amp; enables X-Ray cutaway</small>
+    </div>
+  </div>
+
+  <!-- Native Accessible Modal Dialog for Hybrid .GLB Loading & Calibration -->
+  <dialog id="glbDialog" class="glb-dialog" closedby="any" aria-labelledby="glbDialogTitle">
+    <div class="dlg-head">
+      <h1 id="glbDialogTitle">Hybrid 3D Excavator Loader (.GLB / .GLTF)</h1>
+      <button type="button" class="dlg-close" id="closeGlbBtn">ESC / CLOSE</button>
+    </div>
+    <div class="dlg-body">
+      <label class="dropzone" for="glbFileInput">
+        <strong>Choose .GLB / .GLTF Excavator File</strong>
+        <span>Atau taruh file permanen di <code>assets/excavator.glb</code> agar otomatis termuat saat dibuka</span>
+        <input id="glbFileInput" type="file" accept=".glb,.gltf" hidden />
+      </label>
+
+      <div class="dlg-status" id="glbStatus">
+        Active Rig: <b>Built-in Studio XCMG XE4000</b> (6 articulated TerraCortex sensor modules attached).
+      </div>
+
+      <div class="calib-grid">
+        <div class="calib-box">
+          <label><span>YAW ORIENTATION</span><b id="rotVal">0°</b></label>
+          <div class="rot-btns" id="rotBtns">
+            <button type="button" data-rot="0" class="on">0°</button>
+            <button type="button" data-rot="90">90°</button>
+            <button type="button" data-rot="180">180°</button>
+            <button type="button" data-rot="270">270°</button>
+          </div>
+        </div>
+
+        <div class="calib-box">
+          <label for="scaleSlider"><span>SCALE FINE-TUNE</span><b id="scaleVal">1.00×</b></label>
+          <input id="scaleSlider" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
+        </div>
+
+        <div class="calib-box" style="grid-column:1/-1">
+          <label for="xraySlider"><span>GLB SHELL OPACITY (X-RAY CUTAWAY FOR INTERNAL SENSORS)</span><b id="xrayVal">82%</b></label>
+          <input id="xraySlider" type="range" min="0.22" max="1.0" step="0.02" value="0.82" />
+        </div>
+      </div>
+
+      <div>
+        <div class="mesh-label">DISCOVERED MESHES &amp; AUTO-BOUND JOINTS</div>
+        <div class="mesh-list" id="meshList">Using built-in Studio XCMG XE4000 ultra-class rig (Heavy Crawlers + 80 Instanced Shoes, Elevated High-Rise Cab, Full Perimeter Catwalks, Dual Exhausts, 3 Hinged Machinery Panels, Axial-Piston Pump Core, XCMG Boom + Armored Hoses, Ribbed Rock Bucket + 6 TerraCortex Sensor Modules).</div>
+      </div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="dlg-btn-sec" id="useProceduralBtn">USE BUILT-IN STUDIO RIG</button>
+      <button type="button" class="dlg-btn-pri" id="doneGlbBtn" autofocus>DONE</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
