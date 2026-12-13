@@ -623,22 +623,22 @@ export function buildTerraCortexSensors(mats, mountTargets) {
       metalness: 0.22,
       flatShading: true,
     });
-    // Base low mound tapering cleanly to floor y = 0 (so bucket teeth slice visibly through the pile!)
+    // Base low mound stretching cleanly across the full 4-meter wide scoop arc (Z = 3.2 .. 7.1)
     const moundGeos = [
-      place(new THREE.DodecahedronGeometry(1.15, 1), V(-0.22, 0.14, 4.35), null, V(1.45, 0.32, 1.25)),
-      place(new THREE.DodecahedronGeometry(0.82, 1), V(-0.98, 0.12, 4.75), null, V(1.1, 0.34, 0.95)),
-      place(new THREE.DodecahedronGeometry(0.86, 1), V(0.62, 0.11, 4.65), null, V(1.05, 0.30, 0.95)),
-      place(new THREE.DodecahedronGeometry(0.68, 0), V(-0.45, 0.16, 5.15), null, V(1.2, 0.36, 0.85)),
-      place(new THREE.DodecahedronGeometry(0.54, 0), V(0.32, 0.12, 3.72), null, V(1.1, 0.28, 0.9)),
-      place(new THREE.DodecahedronGeometry(0.42, 0), V(-1.12, 0.09, 3.85), null, V(0.9, 0.26, 0.85)),
+      place(new THREE.DodecahedronGeometry(1.25, 1), V(-0.22, 0.14, 5.25), null, V(1.55, 0.34, 1.65)),
+      place(new THREE.DodecahedronGeometry(0.95, 1), V(-1.02, 0.13, 5.85), null, V(1.15, 0.36, 1.25)),
+      place(new THREE.DodecahedronGeometry(0.95, 1), V(0.68, 0.12, 5.75), null, V(1.10, 0.32, 1.25)),
+      place(new THREE.DodecahedronGeometry(0.82, 0), V(-0.35, 0.17, 6.45), null, V(1.35, 0.38, 1.05)),
+      place(new THREE.DodecahedronGeometry(0.66, 0), V(0.28, 0.11, 4.05), null, V(1.20, 0.26, 1.05)),
+      place(new THREE.DodecahedronGeometry(0.54, 0), V(-0.95, 0.10, 4.15), null, V(1.05, 0.25, 1.00)),
     ];
     oreBedGroup.add(shadowed(new THREE.Mesh(merge(moundGeos), darkRockMat)));
 
-    // Jagged Hard-Rock Basalt Seam boulders (pulse warm amber fracture glow on HARD_ROCK stall!)
+    // Jagged Hard-Rock Basalt Seam boulders right where the wide strike stalls (Z = 4.9 .. 6.2)
     const hardVeinGeos = [
-      place(new THREE.DodecahedronGeometry(0.46, 0), V(-0.18, 0.26, 4.48), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 0.7, 0.1)), V(1.25, 0.62, 0.92)),
-      place(new THREE.DodecahedronGeometry(0.36, 0), V(-0.62, 0.20, 4.18), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 1.4, 0.2)), V(1.1, 0.56, 0.88)),
-      place(new THREE.DodecahedronGeometry(0.34, 0), V(0.30, 0.21, 4.28), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 2.1, 0.1)), V(1.0, 0.55, 0.92)),
+      place(new THREE.DodecahedronGeometry(0.52, 0), V(-0.18, 0.27, 5.45), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 0.7, 0.1)), V(1.35, 0.65, 1.10)),
+      place(new THREE.DodecahedronGeometry(0.42, 0), V(-0.68, 0.21, 4.98), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 1.4, 0.2)), V(1.15, 0.58, 0.96)),
+      place(new THREE.DodecahedronGeometry(0.40, 0), V(0.34, 0.22, 5.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 2.1, 0.1)), V(1.10, 0.56, 0.98)),
     ];
     oreBedGroup.add(shadowed(new THREE.Mesh(merge(hardVeinGeos), oreVeinMat)));
   }
@@ -742,8 +742,8 @@ export function buildTerraCortexSensors(mats, mountTargets) {
     opacity: 0.28,
     side: THREE.DoubleSide,
   });
-  const strataRing = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.54, 48).rotateX(-Math.PI / 2), strataRingMat);
-  strataRing.position.set(-0.21, 0.018, 4.35);
+  const strataRing = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.85, 48).rotateX(-Math.PI / 2), strataRingMat);
+  strataRing.position.set(-0.21, 0.018, 5.35);
   stage.add(strataRing);
 
   const _p0 = V(0, 0, 0);

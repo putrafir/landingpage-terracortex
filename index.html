@@ -57,14 +57,13 @@
       </div>
     </header>
 
-    <!-- Editorial Hero Copy (Left Float — Clean Roadster Typography) -->
+    <!-- Editorial Hero Copy (Left Float — Clean Fixed TerraCortex Identity) -->
     <section class="hero-copy" id="heroCopy">
-      <div class="hero-eyebrow" id="heroEyebrow">XCMG XE4000 · OPERATIONS INTELLIGENCE</div>
+      <div class="hero-eyebrow">XCMG XE4000 · AI OPERATIONS INTELLIGENCE</div>
       <h1 class="hero-title">
-        <span id="heroLine1">COMMAND</span>
-        <span id="heroLine2">THE MACHINE</span>
+        <span>TERRACORTEX</span>
       </h1>
-      <p class="hero-sub" id="heroSub">AI operations intelligence for heavy mining fleets, redefined.</p>
+      <p class="hero-sub">Sistem kecerdasan operasional berbasis IoT &amp; Edge-AI untuk pemantauan beban, anomali hidrolik, dan prioritas perawatan excavator tambang.</p>
 
       <div class="hero-actions">
         <button type="button" class="pill-cta" id="heroCta">Inspect Sensors</button>
@@ -79,25 +78,45 @@
       </div>
     </section>
 
-    <!-- Contextual Active Sensor Inspector Card (Right Float — Appears During Inspection) -->
+    <!-- Contextual Active Sensor Inspector Card (Right Float — Explains Active Sensor) -->
     <aside class="inspector-card" id="inspectorCard" aria-label="Active sensor telemetry inspector">
       <div class="ins-top">
         <div>
-          <div class="ins-kicker" id="insKicker">SENSOR MODULE · 01</div>
+          <div class="ins-kicker-row">
+            <span class="ins-kicker" id="insKicker">SENSOR MODULE · 01</span>
+            <span class="ins-lock-pill" id="insLockPill">● FOCUS LOCKED</span>
+          </div>
           <h2 class="ins-title" id="insTitle">PS1–PS4 Hydraulic Array</h2>
         </div>
-        <button type="button" class="ins-close" id="insCloseBtn" aria-label="Return to overview">×</button>
+        <button type="button" class="ins-close" id="insCloseBtn" aria-label="Kembali ke tampilan penuh">×</button>
       </div>
-      <p class="ins-desc" id="insDesc">Real-time 100 Hz hydraulic pressure &amp; cavitation monitoring feeding the 1D-Conv Autoencoder.</p>
+
+      <div class="ins-specs">
+        <div class="ins-block">
+          <span class="ins-label">FUNGSI SENSOR</span>
+          <p id="insFunc">Mengukur tekanan oli hidrolik 120–350 bar pada jalur boom, arm, pompa utama, dan accumulator secara real-time.</p>
+        </div>
+        <div class="ins-block">
+          <span class="ins-label">DIOLAH KE MANA</span>
+          <p id="insPipeline">ESP32 (100 Hz) → Filter Butterworth 35 Hz → ONNX 1D-Conv Autoencoder (0.16 ms).</p>
+        </div>
+        <div class="ins-block">
+          <span class="ins-label">UNTUK APA</span>
+          <p id="insPurpose">Deteksi dini kavitasi &amp; kebocoran pompa sebelum rusak total, lalu memicu pengecekan stok SAP MM &amp; Work Order.</p>
+        </div>
+      </div>
+
       <div class="ins-metrics">
         <div><span id="insM1Label">PRESSURE</span><b id="insM1Val">162 BAR</b></div>
         <div><span id="insM2Label">CAVITATION</span><b id="insM2Val">28 HZ</b></div>
         <div><span id="insM3Label">STATUS</span><b id="insM3Val">NOMINAL</b></div>
       </div>
+
       <canvas id="miniChart" class="ins-chart" aria-label="Live sensor pressure waveform"></canvas>
-      <div class="ins-advisory">
-        <span class="adv-tag">LANGGRAPH OPS</span>
-        <span id="insAdvText">Telemetry nominal. Severity-weighted maintenance schedule on track.</span>
+
+      <div class="ins-foot-actions">
+        <button type="button" class="ins-act-sec" id="insResumeBtn">Resume Tour ▶</button>
+        <button type="button" class="ins-act-pri" id="insNextBtn">Next Sensor →</button>
       </div>
     </aside>
 

@@ -1141,10 +1141,10 @@ export function buildProceduralExcavator(mats) {
   tagPickable(bucketMeshGroup, 'BUCKET', 'XE4000 Ribbed Rock Bucket & Strata Encoder');
 
   // ---- TELESCOPING HYDRAULIC CYLINDERS + REAL 4-BAR BUCKET H-LINK ----
-  const boomCylL = createCylinderPair(0.115, 1.50, 1.44, mats.charcoal, mats.chrome, mats.gunmetal);
-  const boomCylR = createCylinderPair(0.115, 1.50, 1.44, mats.charcoal, mats.chrome, mats.gunmetal);
-  const armCyl = createCylinderPair(0.118, 1.46, 1.40, mats.charcoal, mats.chrome, mats.gunmetal);
-  const bktCyl = createCylinderPair(0.095, 1.72, 1.64, mats.charcoal, mats.chrome, mats.gunmetal);
+  const boomCylL = createCylinderPair(0.115, 1.48, 1.42, mats.charcoal, mats.chrome, mats.gunmetal);
+  const boomCylR = createCylinderPair(0.115, 1.48, 1.42, mats.charcoal, mats.chrome, mats.gunmetal);
+  const armCyl = createCylinderPair(0.118, 1.28, 1.24, mats.charcoal, mats.chrome, mats.gunmetal);
+  const bktCyl = createCylinderPair(0.095, 1.62, 1.56, mats.charcoal, mats.chrome, mats.gunmetal);
 
   // Articulated Rocker Dogbone Link connecting Arm lower boss -> Bucket top ear (mechanical realism!)
   const rockerLink = new THREE.Group();

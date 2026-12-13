@@ -173,11 +173,11 @@ const subEls = SUBS.map((s, i) => {
 
 const ASM = {
   HERO: 0.05,
-  HYDRAULIC: 5.65,
-  'BOOM IMU': 8.85,
-  BUCKET: 11.85,
-  'ESP32 EDGE': 14.55,
-  'ROCK ALERT': 2.85,
+  HYDRAULIC: 7.35,
+  'BOOM IMU': 10.40,
+  BUCKET: 13.30,
+  'ESP32 EDGE': 16.05,
+  'ROCK ALERT': 4.15,
 };
 const DOCK_LABELS = {
   HERO: 'Hero',
@@ -194,7 +194,7 @@ for (const k in ASM) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = DOCK_LABELS[k];
-  b.onclick = () => seekTo(ASM[k]);
+  b.onclick = () => (k === 'HERO' ? resumeTour(ASM.HERO) : focusSensorAt(ASM[k]));
   $('asm').append(b);
   asmEls[k] = b;
 }
@@ -203,7 +203,7 @@ for (const k in ASM) {
 const explodeTab = document.createElement('button');
 explodeTab.type = 'button';
 explodeTab.textContent = 'Exploded';
-explodeTab.onclick = () => seekTo(17.5);
+explodeTab.onclick = () => focusSensorAt(19.25);
 $('asm').append(explodeTab);
 
 const manual = {};
@@ -252,28 +252,34 @@ hudToggle.addEventListener('change', () => {
 document.querySelectorAll('.nav-link[data-jump]').forEach(btn => {
   btn.addEventListener('click', () => {
     const key = btn.dataset.jump;
-    if (key in ASM) seekTo(ASM[key]);
+    if (key === 'HERO') resumeTour(ASM.HERO);
+    else if (key in ASM) focusSensorAt(ASM[key]);
   });
 });
 
-$('navExplodeBtn').onclick = () => seekTo(17.5);
-$('heroCta').onclick = () => {
+function cycleNextSensor() {
   const sec = lastSec || SECT[0];
-  if (sec.b === 'HERO') seekTo(ASM.HYDRAULIC);
-  else if (sec.b === 'HYDRAULIC') seekTo(ASM['BOOM IMU']);
-  else if (sec.b === 'BOOM IMU') seekTo(ASM.BUCKET);
-  else if (sec.b === 'BUCKET') seekTo(ASM['ESP32 EDGE']);
-  else seekTo(ASM.HERO);
-};
+  if (sec.b === 'HERO') focusSensorAt(ASM.HYDRAULIC);
+  else if (sec.b === 'HYDRAULIC') focusSensorAt(ASM['BOOM IMU']);
+  else if (sec.b === 'BOOM IMU') focusSensorAt(ASM.BUCKET);
+  else if (sec.b === 'BUCKET') focusSensorAt(ASM['ESP32 EDGE']);
+  else if (sec.b === 'ESP32 EDGE') focusSensorAt(ASM['ROCK ALERT']);
+  else focusSensorAt(ASM.HYDRAULIC);
+}
+
+$('navExplodeBtn').onclick = () => focusSensorAt(19.25);
+$('heroCta').onclick = () => cycleNextSensor();
 $('heroExplodeCta').onclick = () => {
   const isExpl = flag('EXPLODED') || (lastSec && lastSec.det);
   if (isExpl) {
-    seekTo(ASM.HERO);
+    resumeTour(ASM.HERO);
   } else {
-    seekTo(17.5);
+    focusSensorAt(19.25);
   }
 };
-$('insCloseBtn').onclick = () => seekTo(ASM.HERO);
+$('insCloseBtn').onclick = () => resumeTour(ASM.HERO);
+$('insResumeBtn').onclick = () => resumeTour();
+$('insNextBtn').onclick = () => cycleNextSensor();
 
 /* ---------- Live Pressure Waveform Renderer (shared for Pro HUD & Mini Inspector) ---------- */
 function renderWaveform(canvasEl, t) {
@@ -312,9 +318,19 @@ function renderWaveform(canvasEl, t) {
     c.strokeStyle = col;
     c.lineWidth = lw;
     c.beginPath();
+    const baseP = pressureBar(t);
+    const livePhase = performance.now() / 1000;
     for (let i = 0; i <= 84; i++) {
-      const tt = (((t - lag - ((84 - i) / 84) * 2.8) % DUR) + DUR) % DUR;
-      const v = clamp((pressureBar(tt) - 100) / 270, 0, 1);
+      let val;
+      if (lockedOnSensor) {
+        const u = i / 84;
+        const ph = livePhase * 2.8 - lag * 4 - (1 - u) * 7.5;
+        val = clamp(baseP + 11 * Math.sin(ph) + 5 * Math.sin(ph * 2.3), 115, 355);
+      } else {
+        const tt = (((t - lag - ((84 - i) / 84) * 2.8) % DUR) + DUR) % DUR;
+        val = pressureBar(tt);
+      }
+      const v = clamp((val - 100) / 270, 0, 1);
       const x = (i / 84) * (w - 6);
       const y = h * (0.92 - v * 0.78);
       if (i) c.lineTo(x, y);
@@ -354,6 +370,8 @@ resize();
 const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let playT = prefersReduced ? 0.4 : 0;
 let playing = !prefersReduced;
+let lockedOnSensor = false;
+let lockedTargetT = null;
 let orbitX = 0;
 let orbitY = 0;
 let orbitXs = 0;
@@ -375,7 +393,30 @@ const seekTo = t => {
   for (const k in manual) delete manual[k];
 };
 
+/* Lock camera & view squarely on a clicked sensor (no drifting away!) */
+const focusSensorAt = t => {
+  playT = clamp(t, 0, DUR - 0.001);
+  lockedOnSensor = true;
+  playing = false;
+  orbitX = 0;
+  orbitY = 0;
+  for (const k in manual) delete manual[k];
+  updatePlayIcon();
+};
+
+/* Unlock sensor focus & resume continuous tour */
+const resumeTour = (startT = null) => {
+  lockedOnSensor = false;
+  if (startT !== null) seekTo(startT);
+  playing = true;
+  updatePlayIcon();
+};
+
 $('play').onclick = () => {
+  if (lockedOnSensor) {
+    resumeTour();
+    return;
+  }
   playing = !playing;
   updatePlayIcon();
 };
@@ -430,7 +471,7 @@ const endDrag = e => {
   if (drag && dragMoved < 6) {
     const hit = pickAt(e.clientX, e.clientY);
     if (hit && hit.pickKey in ASM) {
-      seekTo(ASM[hit.pickKey] + 0.55);
+      focusSensorAt(ASM[hit.pickKey]);
     }
   }
   drag = null;
@@ -451,6 +492,8 @@ const railX = e => {
   playT = clamp((e.clientX - r.left) / r.width, 0, 0.9999) * DUR;
 };
 rail.addEventListener('pointerdown', e => {
+  lockedOnSensor = false;
+  lockedTargetT = null;
   scrub = true;
   rail.setPointerCapture(e.pointerId);
   railX(e);
@@ -585,6 +628,7 @@ fetch('./assets/excavator.glb', { method: 'HEAD' })
 
 /* ---------- Per-Frame Simulation & Dual-Mode HUD Update ---------- */
 const S = {};
+const camSmooth = { az: 0.96, el: 0.20, dist: 17.2, tx: -0.55, ty: 1.92, tz: 1.95, init: false };
 const tmp = V(0, 0, 0);
 const fmtDeg = v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`;
 const setTxt = (el, v) => {
@@ -628,26 +672,46 @@ function apply(t, wall) {
   reactiveGlow.intensity = 0.25 + S.rock * 2.2;
   reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
 
-  const trackPhase = t * 0.04 * S.trackV;
-  excavator.update(S, t, trackPhase);
+  // Keep pump, fan, vibration arrows, LEDs & data particles smoothly alive even while camera is locked on a sensor!
+  const animT = lockedOnSensor ? wall : t;
+  const trackPhase = animT * 0.04 * S.trackV;
+  excavator.update(S, animT, trackPhase);
   glbManager.update(S);
-  sensors.update(S, t, telemetrySnap, flag('DATA FLOW'));
+  sensors.update(S, animT, telemetrySnap, flag('DATA FLOW'));
 
-  // Camera spherical orbit with smooth damping
+  // Camera spherical orbit with direct silky damping (glides directly to any clicked sensor without passing through intermediate views!)
   orbitXs += (orbitX - orbitXs) * 0.12;
   orbitYs += (orbitY - orbitYs) * 0.12;
   const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
-  const az = S.az + turn + orbitXs;
-  const el = clamp(S.el + orbitYs, 0.06, 1.15);
-  const portrait = clamp(1.38 / camera.aspect, 1, 2.05);
-  const d = S.dist * portrait;
-
-  // When Pro HUD drawers are open, re-center hero target cleanly between side panels
   const proMode = document.body.classList.contains('pro-hud');
-  const tx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
-  const tz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
+  const goalTx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
+  const goalTz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
+  const goalAz = S.az + turn;
+  const goalEl = S.el;
+  const goalDist = S.dist;
 
-  const tg = tmp.set(tx, S.ty, tz);
+  if (!camSmooth.init || scrub) {
+    Object.assign(camSmooth, { az: goalAz, el: goalEl, dist: goalDist, tx: goalTx, ty: S.ty, tz: goalTz, init: true });
+  } else {
+    const k = lockedOnSensor ? 0.11 : 0.18;
+    // Shortest-angle wrap for azimuth glide
+    let dAz = goalAz - camSmooth.az;
+    while (dAz > Math.PI) dAz -= Math.PI * 2;
+    while (dAz < -Math.PI) dAz += Math.PI * 2;
+    camSmooth.az += dAz * k;
+    camSmooth.el += (goalEl - camSmooth.el) * k;
+    camSmooth.dist += (goalDist - camSmooth.dist) * k;
+    camSmooth.tx += (goalTx - camSmooth.tx) * k;
+    camSmooth.ty += (S.ty - camSmooth.ty) * k;
+    camSmooth.tz += (goalTz - camSmooth.tz) * k;
+  }
+
+  const az = camSmooth.az + orbitXs;
+  const el = clamp(camSmooth.el + orbitYs, 0.06, 1.15);
+  const portrait = clamp(1.38 / camera.aspect, 1, 2.05);
+  const d = camSmooth.dist * portrait;
+
+  const tg = tmp.set(camSmooth.tx, camSmooth.ty, camSmooth.tz);
   camera.position.set(
     tg.x + Math.sin(az) * Math.cos(el) * d,
     tg.y + Math.sin(el) * d,
@@ -667,12 +731,8 @@ function hud(t) {
   $('topDot').className = `dot${isAnom ? ' crit' : sec.hot ? ' hot' : ''}`;
   setTxt($('topUnitStatus'), isAnom ? 'ANOMALY · CMSI ' + tm.cmsi : `XE4000 · ${sec.st}`);
 
-  // Editorial Hero Typography (morphs per active section)
-  setTxt($('heroEyebrow'), sec.eyebrow || 'XCMG XE4000 · OPERATIONS INTELLIGENCE');
-  setTxt($('heroLine1'), sec.line1 || 'COMMAND');
-  setTxt($('heroLine2'), sec.line2 || 'THE MACHINE');
-  setTxt($('heroSub'), sec.sub || 'AI operations intelligence for heavy mining fleets, redefined.');
-  setTxt($('heroCta'), sec.b === 'HERO' ? 'Inspect Sensors' : 'Next Sensor →');
+  // Left Hero Copy stays fixed as TERRACORTEX; only CTA action text adapts cleanly
+  setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
   setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
 
   // Micro telemetry strip
@@ -682,17 +742,19 @@ function hud(t) {
   setTxt($('microStrata'), tm.strata);
   $('microStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
 
-  // Contextual Right-Side Glass Inspector Card (shown when inspecting a sensor in Showcase Mode)
+  // Contextual Right-Side Glass Inspector Card (explains active sensor: function, pipeline, purpose!)
   const insCard = $('inspectorCard');
   if (sec.ins && !proMode) {
     insCard.classList.add('show');
     setTxt($('insKicker'), sec.ins.kicker);
+    $('insLockPill').classList.toggle('on', lockedOnSensor);
     setTxt($('insTitle'), sec.ins.title);
-    setTxt($('insDesc'), sec.ins.desc);
+    setTxt($('insFunc'), sec.ins.func);
+    setTxt($('insPipeline'), sec.ins.pipeline);
+    setTxt($('insPurpose'), sec.ins.purpose);
     setTxt($('insM1Label'), sec.ins.m1);
     setTxt($('insM2Label'), sec.ins.m2);
     setTxt($('insM3Label'), sec.ins.m3);
-    setTxt($('insAdvText'), sec.ins.adv);
 
     // Populate contextual live metric values per active module
     if (sec.b === 'HYDRAULIC') {
@@ -706,7 +768,7 @@ function hud(t) {
     } else if (sec.b === 'BUCKET') {
       setTxt($('insM1Val'), tm.strata);
       setTxt($('insM2Val'), `${tm.bkt}°`);
-      setTxt($('insM3Val'), '0.9945');
+      setTxt($('insM3Val'), '99.45%');
     } else if (sec.b === 'ESP32 EDGE') {
       setTxt($('insM1Val'), '0.78 MS');
       setTxt($('insM2Val'), `${tm.rpm}`);
@@ -869,7 +931,7 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (playing && !scrub) {
+  if (!lockedOnSensor && playing && !scrub) {
     playT = (playT + dt) % DUR;
   }
   apply(playT, now / 1000);
