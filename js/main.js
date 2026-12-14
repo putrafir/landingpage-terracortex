@@ -19,6 +19,8 @@ import {
 import { createMaterials, buildProceduralExcavator } from './excavator.js';
 import { buildTerraCortexSensors } from './sensors.js';
 import { createHybridGlbManager } from './glb-loader.js';
+import { SENSOR_CATALOG, SECTION_COMPONENTS, getSensorById } from './sensor-catalog.js';
+import { createComponentStudio } from './component-studio.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -94,6 +96,7 @@ scene.add(sensors.stage);
 scene.add(sensors.packets);
 
 const glbManager = createHybridGlbManager(scene, excavator.root);
+const componentStudio = createComponentStudio();
 
 /* ---------- 3D Callout Labels (Minimal Laser Leader Lines) ---------- */
 const LABELS = {
@@ -235,27 +238,55 @@ SECT.forEach((s, i) => {
   $('rail').append(e);
 });
 
-/* ---------- Top Nav, Hero CTA & Roadster Switch Wiring ---------- */
+/* ---------- Top Nav (Fixed Scroll-Spy), Hero CTA & HUD Switch Wiring ---------- */
 const hudToggle = $('hudToggle');
 if (!('switch' in HTMLInputElement.prototype)) {
   hudToggle.setAttribute('role', 'switch');
 }
 hudToggle.addEventListener('change', () => {
   document.body.classList.toggle('pro-hud', hudToggle.checked);
-  if (hudToggle.checked) {
-    hudToggle.setAttribute('aria-checked', 'true');
-  } else {
-    hudToggle.setAttribute('aria-checked', 'false');
+  hudToggle.setAttribute('aria-checked', hudToggle.checked ? 'true' : 'false');
+  if (hudToggle.checked && !heroVisible) {
+    $('heroSection')?.scrollIntoView({ behavior: 'smooth' });
   }
 });
 
-document.querySelectorAll('.nav-link[data-jump]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const key = btn.dataset.jump;
-    if (key === 'HERO') resumeTour(ASM.HERO);
-    else if (key in ASM) focusSensorAt(ASM[key]);
+const topnav = $('topnav');
+const navSectionLinks = [...document.querySelectorAll('.nav-link[data-nav]')];
+const setActiveNav = id => {
+  navSectionLinks.forEach(link => link.classList.toggle('on', link.dataset.nav === id));
+};
+
+navSectionLinks.forEach(link => {
+  link.addEventListener('click', e => {
+    e.preventDefault();
+    const targetId = link.dataset.nav;
+    setActiveNav(targetId);
+    if (targetId === 'heroSection') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      $(targetId)?.scrollIntoView({ behavior: 'smooth' });
+    }
   });
 });
+
+addEventListener('scroll', () => {
+  if (topnav) topnav.classList.toggle('scrolled', scrollY > 36);
+}, { passive: true });
+
+if ('IntersectionObserver' in window) {
+  const secObs = new IntersectionObserver(
+    entries => {
+      const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      if (visible[0]) setActiveNav(visible[0].target.id);
+    },
+    { threshold: [0.2, 0.5], rootMargin: '-15% 0px -45% 0px' },
+  );
+  ['heroSection', 'sensorsSection', 'teamSection'].forEach(id => {
+    const el = $(id);
+    if (el) secObs.observe(el);
+  });
+}
 
 function cycleNextSensor() {
   const sec = lastSec || SECT[0];
@@ -267,7 +298,6 @@ function cycleNextSensor() {
   else focusSensorAt(ASM.HYDRAULIC);
 }
 
-$('navExplodeBtn').onclick = () => focusSensorAt(19.25);
 $('heroCta').onclick = () => cycleNextSensor();
 $('heroExplodeCta').onclick = () => {
   const isExpl = flag('EXPLODED') || (lastSec && lastSec.det);
@@ -279,7 +309,247 @@ $('heroExplodeCta').onclick = () => {
 };
 $('insCloseBtn').onclick = () => resumeTour(ASM.HERO);
 $('insResumeBtn').onclick = () => resumeTour();
-$('insNextBtn').onclick = () => cycleNextSensor();
+$('insDetailBtn').onclick = () => {
+  const sec = lastSec || SECT[0];
+  const ids = SECTION_COMPONENTS[sec.b || 'ALL'] || ['ps-array'];
+  openSensorDetail(ids[0]);
+};
+
+/* ---------- Section 2: 7-Card Sensor Grid (Live 3D Studio Previews) + Fullscreen SPA Detail View ---------- */
+let activeFilter = 'ALL';
+let activeDetailId = null;
+let heroVisible = true;
+let cardPreviews = [];
+let cardObserver = null;
+
+if ('IntersectionObserver' in window) {
+  const heroEl = $('heroSection');
+  if (heroEl) {
+    new IntersectionObserver(
+      entries => {
+        heroVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.02 },
+    ).observe(heroEl);
+  }
+}
+
+function attachPreviewDrag(canvasEl, state) {
+  canvasEl.addEventListener('pointerdown', e => {
+    state.dragging = true;
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+    canvasEl.setPointerCapture(e.pointerId);
+  });
+  canvasEl.addEventListener('pointermove', e => {
+    if (!state.dragging) return;
+    const dx = e.clientX - state.lastX;
+    const dy = e.clientY - state.lastY;
+    state.yaw += dx * 0.012;
+    state.pitch = clamp(state.pitch + dy * 0.0085, -0.95, 0.95);
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+  });
+  const stop = () => {
+    state.dragging = false;
+  };
+  canvasEl.addEventListener('pointerup', stop);
+  canvasEl.addEventListener('pointercancel', stop);
+}
+
+const dvCanvas3d = $('dvCanvas3d');
+const dvOrbit = { yaw: 0.45, pitch: 0.16, dragging: false, lastX: 0, lastY: 0 };
+if (dvCanvas3d) attachPreviewDrag(dvCanvas3d, dvOrbit);
+
+function catClass(cat) {
+  if (cat === 'Edge & HMI') return ' edge';
+  if (cat === 'Komponen Mesin') return ' mech';
+  return '';
+}
+
+function renderSensorGrid() {
+  const grid = $('sensorGrid');
+  if (!grid) return;
+  if (cardObserver) {
+    cardObserver.disconnect();
+    cardObserver = null;
+  }
+  cardPreviews = [];
+
+  const items = activeFilter === 'ALL'
+    ? SENSOR_CATALOG
+    : SENSOR_CATALOG.filter(s => s.category === activeFilter);
+  grid.innerHTML = '';
+
+  const previewByCard = new WeakMap();
+  if ('IntersectionObserver' in window) {
+    cardObserver = new IntersectionObserver(
+      entries => {
+        entries.forEach(ent => {
+          const st = previewByCard.get(ent.target);
+          if (st) st.visible = ent.isIntersecting;
+        });
+      },
+      { rootMargin: '140px 0px', threshold: 0.01 },
+    );
+  }
+
+  items.forEach((item, idx) => {
+    const card = document.createElement('article');
+    card.className = 'sensor-card';
+    card.innerHTML = `
+      <div>
+        <div class="sc-top">
+          <span class="sc-num">${item.num} / 07</span>
+          <span class="sc-cat${catClass(item.category)}">${item.category}</span>
+        </div>
+        <div class="sc-preview">
+          <canvas class="sc-canvas" data-studio-id="${item.id}" aria-label="Model 3D interaktif ${item.name}"></canvas>
+          <span class="sc-3d-badge">3D · DRAG 360°</span>
+        </div>
+        <h3 class="sc-name">${item.name}</h3>
+        <div class="sc-tag">${item.tagline}</div>
+        <p class="sc-sum">${item.summary}</p>
+        <div class="sc-sublist">${item.components.map(c => `<span>${c.name}</span>`).join('')}</div>
+      </div>
+      <div class="sc-actions">
+        <button type="button" class="sc-btn-pri" data-open-detail="${item.id}">Lihat Detail →</button>
+        <button type="button" class="sc-btn-sec" data-focus-3d="${item.focusKey}">Lihat di 3D</button>
+      </div>`;
+    grid.append(card);
+
+    const previewCanvas = card.querySelector('.sc-canvas');
+    const st = {
+      canvas: previewCanvas,
+      id: item.id,
+      yaw: 0.35 + idx * 0.48,
+      pitch: 0.16,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      visible: !cardObserver,
+    };
+    attachPreviewDrag(previewCanvas, st);
+    cardPreviews.push(st);
+    if (cardObserver) {
+      previewByCard.set(card, st);
+      cardObserver.observe(card);
+    }
+  });
+}
+
+$('sensorGrid').addEventListener('click', e => {
+  const detBtn = e.target.closest('button[data-open-detail]');
+  if (detBtn) {
+    openSensorDetail(detBtn.dataset.openDetail);
+    return;
+  }
+  const f3dBtn = e.target.closest('button[data-focus-3d]');
+  if (f3dBtn) {
+    const key = f3dBtn.dataset.focus3d;
+    $('heroSection').scrollIntoView({ behavior: 'smooth' });
+    if (key in ASM) focusSensorAt(ASM[key]);
+  }
+});
+
+$('sensorFilters').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-cat]');
+  if (!btn) return;
+  activeFilter = btn.dataset.cat;
+  [...$('sensorFilters').children].forEach(b => b.classList.toggle('on', b === btn));
+  renderSensorGrid();
+});
+
+// Build top switcher pills inside Fullscreen Detail View
+const dvSwitchBtns = {};
+SENSOR_CATALOG.forEach(item => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = `${item.num} ${item.shortName}`;
+  b.onclick = () => openSensorDetail(item.id);
+  $('dvSwitcher').append(b);
+  dvSwitchBtns[item.id] = b;
+});
+
+function populateDetailView(item) {
+  const idx = SENSOR_CATALOG.findIndex(s => s.id === item.id);
+  $('dvNum').textContent = `${item.num} / 07`;
+  $('dvCat').textContent = item.category;
+  $('dvTitle').textContent = item.name;
+  $('dvTagline').textContent = item.tagline;
+  $('dvFunc').textContent = item.functionText;
+  $('dvPurpose').textContent = item.purposeText;
+  $('dvTopic').textContent = item.mqttTopic;
+  $('dvJson').textContent = item.jsonSample;
+
+  $('dvCompList').innerHTML = item.components
+    .map(c => `<div class="dv-comp-item"><b>${c.name}</b><span>${c.desc}</span></div>`)
+    .join('');
+
+  $('dvFlow').innerHTML = item.dataFlow
+    .map(f => `<div class="dv-flow-step"><small>STEP ${f.step}</small><b>${f.node}</b><span>${f.detail}</span></div>`)
+    .join('');
+
+  $('dvSpecs').innerHTML = item.specs
+    .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+    .join('');
+
+  for (const id in dvSwitchBtns) {
+    dvSwitchBtns[id].classList.toggle('on', id === item.id);
+  }
+
+  const prev = SENSOR_CATALOG[(idx - 1 + SENSOR_CATALOG.length) % SENSOR_CATALOG.length];
+  const next = SENSOR_CATALOG[(idx + 1) % SENSOR_CATALOG.length];
+  $('dvPrevBtn').textContent = `← ${prev.shortName}`;
+  $('dvNextBtn').textContent = `${next.shortName} →`;
+  $('dvPrevBtn').onclick = () => openSensorDetail(prev.id);
+  $('dvNextBtn').onclick = () => openSensorDetail(next.id);
+  $('dvFocus3dBtn').onclick = () => {
+    closeSensorDetail();
+    $('heroSection').scrollIntoView({ behavior: 'smooth' });
+    if (item.focusKey in ASM) focusSensorAt(ASM[item.focusKey]);
+  };
+}
+
+function openSensorDetail(id, pushHash = true) {
+  const item = getSensorById(id);
+  activeDetailId = item.id;
+  dvOrbit.yaw = 0.45;
+  dvOrbit.pitch = 0.16;
+  dvOrbit.dragging = false;
+  populateDetailView(item);
+  $('detailView').hidden = false;
+  $('detailView').scrollTop = 0;
+  document.body.classList.add('detail-open');
+  if (pushHash && location.hash !== `#sensor/${item.id}`) {
+    history.pushState(null, '', `#sensor/${item.id}`);
+  }
+}
+
+function closeSensorDetail(updateHash = true) {
+  activeDetailId = null;
+  $('detailView').hidden = true;
+  document.body.classList.remove('detail-open');
+  if (updateHash && location.hash.startsWith('#sensor/')) {
+    history.pushState(null, '', location.pathname + location.search);
+  }
+}
+
+$('dvBackBtn').onclick = () => closeSensorDetail();
+
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#sensor/')) {
+    const id = location.hash.slice('#sensor/'.length);
+    openSensorDetail(id, false);
+  } else if (activeDetailId) {
+    closeSensorDetail(false);
+  }
+});
+
+renderSensorGrid();
+if (location.hash.startsWith('#sensor/')) {
+  openSensorDetail(location.hash.slice('#sensor/'.length), false);
+}
 
 /* ---------- Live Pressure Waveform Renderer (shared for Pro HUD & Mini Inspector) ---------- */
 function renderWaveform(canvasEl, t) {
@@ -426,7 +696,9 @@ const ndc = new THREE.Vector2();
 const hoverTip = $('hoverTip');
 
 function pickAt(clientX, clientY) {
-  ndc.set((clientX / W) * 2 - 1, -(clientY / H_) * 2 + 1);
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(excavator.root.children, true);
   for (const hit of hits) {
@@ -510,6 +782,10 @@ rail.addEventListener('keydown', e => {
 
 addEventListener('keydown', e => {
   if ($('glbDialog').open) return;
+  if (activeDetailId) {
+    if (e.key === 'Escape') closeSensorDetail();
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     $('play').click();
@@ -542,7 +818,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   });
 }
 
-$('openGlbBtn').onclick = () => glbDialog.showModal();
+if ($('openGlbBtn')) $('openGlbBtn').onclick = () => glbDialog.showModal();
 $('closeGlbBtn').onclick = () => glbDialog.close();
 $('doneGlbBtn').onclick = () => glbDialog.close();
 
@@ -727,10 +1003,6 @@ function hud(t) {
   const det = !!sec.det || flag('EXPLODED');
   const proMode = document.body.classList.contains('pro-hud');
 
-  // Top nav live status dot & label
-  $('topDot').className = `dot${isAnom ? ' crit' : sec.hot ? ' hot' : ''}`;
-  setTxt($('topUnitStatus'), isAnom ? 'ANOMALY · CMSI ' + tm.cmsi : `XE4000 · ${sec.st}`);
-
   // Left Hero Copy stays fixed as TERRACORTEX; only CTA action text adapts cleanly
   setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
   setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
@@ -742,19 +1014,34 @@ function hud(t) {
   setTxt($('microStrata'), tm.strata);
   $('microStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
 
-  // Contextual Right-Side Glass Inspector Card (explains active sensor: function, pipeline, purpose!)
+  // Contextual Right-Side Glass Inspector Card (Ringkas + Component Chips + Lihat Detail ->)
   const insCard = $('inspectorCard');
   if (sec.ins && !proMode) {
     insCard.classList.add('show');
     setTxt($('insKicker'), sec.ins.kicker);
     $('insLockPill').classList.toggle('on', lockedOnSensor);
     setTxt($('insTitle'), sec.ins.title);
-    setTxt($('insFunc'), sec.ins.func);
-    setTxt($('insPipeline'), sec.ins.pipeline);
-    setTxt($('insPurpose'), sec.ins.purpose);
+    setTxt($('insSummary'), sec.ins.func);
     setTxt($('insM1Label'), sec.ins.m1);
     setTxt($('insM2Label'), sec.ins.m2);
     setTxt($('insM3Label'), sec.ins.m3);
+
+    // Render clickable component chips for this section (only when section changes)
+    const secKey = sec.b || 'ALL';
+    if (insCard.dataset.secKey !== secKey) {
+      insCard.dataset.secKey = secKey;
+      const compIds = SECTION_COMPONENTS[secKey] || ['ps-array'];
+      const wrap = $('insCompChips');
+      wrap.innerHTML = '';
+      compIds.forEach(cid => {
+        const item = getSensorById(cid);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = item.shortName;
+        btn.onclick = () => openSensorDetail(item.id);
+        wrap.append(btn);
+      });
+    }
 
     // Populate contextual live metric values per active module
     if (sec.b === 'HYDRAULIC') {
@@ -795,17 +1082,11 @@ function hud(t) {
   setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
   setTxt($('msg'), sec.log);
 
-  // Active states on bottom dock tabs & top nav
+  // Active states on bottom dock tabs
   for (const k in asmEls) {
     asmEls[k].classList.toggle('on', !det && sec.b === k);
   }
   explodeTab.classList.toggle('on', det);
-
-  document.querySelectorAll('.nav-link[data-jump]').forEach(btn => {
-    const k = btn.dataset.jump;
-    btn.classList.toggle('on', !det && (sec.b === k || (k === 'HYDRAULIC' && ['HYDRAULIC', 'BOOM IMU', 'BUCKET', 'ESP32 EDGE'].includes(sec.b))));
-  });
-  $('navExplodeBtn').classList.toggle('on', det);
 
   // Pro HUD Drawers (updated cleanly when visible)
   if (proMode) {
@@ -926,17 +1207,35 @@ function hud(t) {
   });
 }
 
-/* ---------- Animation Loop ---------- */
+/* ---------- Animation Loop (GPU-Gated Hero + Shared 3D Component Studio) ---------- */
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (!lockedOnSensor && playing && !scrub) {
-    playT = (playT + dt) % DUR;
+  const wall = now / 1000;
+
+  if (!document.hidden) {
+    if (activeDetailId) {
+      if (dvCanvas3d) {
+        if (!dvOrbit.dragging && !prefersReduced) dvOrbit.yaw += dt * 0.36;
+        componentStudio.renderToCanvas(dvCanvas3d, activeDetailId, wall, dvOrbit.yaw, dvOrbit.pitch, 4.85);
+      }
+    } else {
+      if (heroVisible) {
+        if (!lockedOnSensor && playing && !scrub) {
+          playT = (playT + dt) % DUR;
+        }
+        apply(playT, wall);
+        renderer.render(scene, camera);
+        hud(playT);
+      }
+      for (const p of cardPreviews) {
+        if (!p.visible) continue;
+        if (!p.dragging && !prefersReduced) p.yaw += dt * 0.42;
+        componentStudio.renderToCanvas(p.canvas, p.id, wall, p.yaw, p.pitch, 5.4);
+      }
+    }
   }
-  apply(playT, now / 1000);
-  renderer.render(scene, camera);
-  hud(playT);
   requestAnimationFrame(loop);
 }
 
