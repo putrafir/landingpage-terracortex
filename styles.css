@@ -130,6 +130,19 @@ body.pro-hud .watermark {
 
 #leaders circle {
   fill: var(--amber);
+  transition: fill 0.22s ease;
+}
+
+body.sim-solution #leaders circle,
+body.sim-solution .tag b {
+  fill: var(--emerald);
+  background: var(--emerald);
+}
+
+body.sim-problem #leaders circle,
+body.sim-problem .tag b {
+  fill: var(--danger);
+  background: var(--danger);
 }
 
 /* Crisp Minimalist 3D Callout Tags */
@@ -388,7 +401,32 @@ input:focus-visible,
   max-width: 36rem;
   z-index: 12;
   pointer-events: none;
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.28s ease, transform 0.28s ease, top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.problem-active .hero-copy {
+  top: 10.8rem;
+  max-width: 30.5rem;
+}
+
+body.problem-active .hero-title {
+  font-size: 5.0rem;
+}
+
+body.problem-active .hero-sub {
+  margin-top: 1.15rem;
+  font-size: 1.2rem;
+  max-width: 27rem;
+}
+
+body.problem-active .hero-actions {
+  margin-top: 1.7rem;
+}
+
+body.problem-active .micro-telemetry {
+  margin-top: 2.0rem;
+  padding-top: 1.2rem;
+  gap: 1.55rem;
 }
 
 .hero-copy button {
@@ -713,6 +751,225 @@ body.pro-hud .inspector-card {
 
 .ins-act-pri:hover {
   filter: brightness(0.92);
+}
+
+/* ---- 4 PROBLEM SIMULATION CARD & DOCK ENHANCEMENTS ---- */
+.problem-card {
+  width: 34.5rem;
+  border-color: rgba(255, 107, 44, 0.28);
+  transition:
+    opacity 0.28s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.problem-card.is-solution {
+  border-color: rgba(16, 185, 129, 0.42);
+  box-shadow:
+    0 24px 58px rgba(0, 0, 0, 0.62),
+    0 0 28px rgba(16, 185, 129, 0.08),
+    inset 0 1px 0 rgba(110, 231, 183, 0.16);
+}
+
+.problem-card.is-solution .ins-kicker {
+  color: #6ee7b7;
+}
+
+.pc-owner-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 0.18rem 0.62rem;
+}
+
+.pc-state-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 1.05rem;
+  padding: 0.32rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pc-st-btn {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 0.86rem 'Inter', sans-serif;
+  padding: 0.56rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pc-st-btn:hover {
+  color: #ffffff;
+}
+
+.pc-st-btn.on.is-problem {
+  background: rgba(255, 71, 87, 0.22);
+  border-color: rgba(255, 71, 87, 0.62);
+  color: #ffb4bc;
+  box-shadow: 0 0 14px rgba(255, 71, 87, 0.2);
+}
+
+.pc-st-btn.on.is-solution {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.65);
+  color: #6ee7b7;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+}
+
+.pc-subcase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  padding: 0.52rem 0.75rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pc-subcase-bar[hidden] {
+  display: none;
+}
+
+.pc-sub-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.pc-sub-btns {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.pc-sub-btns button {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font: 500 0.76rem 'Inter', sans-serif;
+  padding: 0.3rem 0.72rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pc-sub-btns button:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pc-sub-btns button.on {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #050507;
+  font-weight: 600;
+}
+
+.pc-summary {
+  margin-top: 0.92rem;
+  font-size: 1.02rem;
+  line-height: 1.54;
+  color: rgba(245, 247, 250, 0.84);
+}
+
+.pc-metrics b.tone-danger { color: #ff8a95; }
+.pc-metrics b.tone-warn { color: #ffb18f; }
+.pc-metrics b.tone-ok { color: #6ee7b7; }
+.pc-metrics b.tone-cyan { color: #67e8f9; }
+
+.pc-viz {
+  display: block;
+  width: 100%;
+  height: 7.4rem;
+  margin-top: 0.9rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.dock-shell.mode-problems {
+  padding: 0.62rem 1.05rem 0.62rem 0.8rem;
+}
+
+.dock-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.24rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-right: 0.25rem;
+}
+
+.dock-mode-switch button {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font: 600 0.86rem 'JetBrains Mono', monospace;
+  letter-spacing: 0.04em;
+  padding: 0.44rem 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.dock-mode-switch button:hover {
+  color: #ffffff;
+}
+
+.dock-mode-switch button.on {
+  background: rgba(244, 180, 26, 0.2);
+  color: var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(244, 180, 26, 0.48);
+}
+
+.dock-tabs[hidden],
+.dock-meta[hidden],
+.dock-rail[hidden] {
+  display: none !important;
+}
+
+.problem-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.problem-tabs button .pt-dot {
+  width: 0.52rem;
+  height: 0.52rem;
+  border-radius: 50%;
+  background: var(--amber);
+  opacity: 0.55;
+  flex: none;
+  transition: background 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.problem-tabs button.on .pt-dot {
+  background: #ff4757;
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(255, 71, 87, 0.8);
+}
+
+.problem-tabs button.on.is-sol .pt-dot {
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
 }
 
 /* ---- TOGGLEABLE PRO ENGINEERING TELEMETRY HUD DRAWERS ---- */
@@ -2391,8 +2648,18 @@ dialog.glb-dialog::backdrop {
   .watermark { top: 7rem; font-size: 10rem; }
   .hero-copy { left: 1.6rem; top: 8.6rem; max-width: 24rem; }
   .hero-title { font-size: 4.2rem; }
-  .hero-sub, .micro-telemetry, .pill-ghost, .inspector-card, .glass-panel, .dock-meta { display: none; }
+  .hero-sub, .micro-telemetry, .pill-ghost, .inspector-card:not(.problem-card), .glass-panel, .dock-meta { display: none; }
+  .problem-card {
+    right: 1.2rem;
+    left: 1.2rem;
+    top: auto;
+    bottom: 8.6rem;
+    width: auto;
+    max-height: 44vh;
+    padding: 1.2rem 1.35rem;
+  }
   .dock-shell { padding: 0.5rem 0.9rem 0.9rem 0.6rem; gap: 0.5rem; max-width: 94vw; overflow-x: auto; }
+  .dock-shell.mode-problems { padding: 0.5rem 0.85rem; }
   .dock-tabs button { padding: 0.45rem 0.85rem; font-size: 0.95rem; }
   .scroll-cue { font-size: 0.68rem; }
 }

@@ -751,7 +751,15 @@ export function buildProceduralExcavator(mats) {
           .translate(-0.42, -0.15 + i * 0.085, 0),
       );
     }
-    hydraulicCore.add(new THREE.Mesh(merge(coils), mats.cyan));
+    const pumpCoilMat = new THREE.MeshPhysicalMaterial({
+      color: 0x22d3ee,
+      roughness: 0.22,
+      clearcoat: 0.7,
+      emissive: 0x0ea5c6,
+      emissiveIntensity: 0.45,
+    });
+    hydraulicCore.add(new THREE.Mesh(merge(coils), pumpCoilMat));
+    hydraulicCore.userData.pumpCoilMat = pumpCoilMat;
 
     const gear = new THREE.Mesh(
       new THREE.ExtrudeGeometry(gearShape(0.36, 0.44, 0.24, 20), { depth: 0.06, bevelEnabled: false })
@@ -1235,23 +1243,64 @@ export function buildProceduralExcavator(mats) {
     counterweight.position.z = -ex * 0.92;
     oilTankGroup.position.x = -0.92 - ex * 0.62;
 
-    // Hydraulic pump core lifts out & spins + radiator fan spins!
-    hydraulicCore.position.y = 0.78 + S.pump * 1.18 + ex * 0.48;
-    hydraulicCore.position.z = -1.16 - ex * 0.16;
-    pumpSpin.rotation.y = t * (2.4 + S.stress * 6.5) + S.pump * 5.0;
-    fanSpin.rotation.z = t * (5.5 + S.stress * 9.0);
+    // Hydraulic pump core lifts out & spins + radiator fan spins + optional cavitation vibration, RPM throttling & health glow!
+    const cavVib = (S.pumpCavJitter || 0) * 0.038 * Math.sin(t * 52.0);
+    const rpmScale = S.pumpRpmScale !== undefined ? S.pumpRpmScale : 1.0;
+    hydraulicCore.position.x = -0.16 + cavVib;
+    hydraulicCore.position.y = 0.78 + S.pump * 1.18 + ex * 0.48 + cavVib * 0.7;
+    hydraulicCore.position.z = -1.16 - ex * 0.16 + cavVib * 0.45;
+    pumpSpin.rotation.y = t * (2.4 + S.stress * 6.5 + (S.pumpCavJitter || 0) * 4.5) * rpmScale + S.pump * 5.0;
+    fanSpin.rotation.z = t * (5.5 + S.stress * 9.0) * rpmScale;
     pumpPistons.forEach((po, i) => {
-      po.position.y = 0.24 + 0.038 * Math.sin(t * 9.5 + i * 0.9) * (0.4 + S.stress + S.pump);
+      const stutter = (S.pumpCavJitter || 0) * 0.025 * Math.sin(t * 31.0 + i * 2.1);
+      po.position.y = 0.24 + (0.042 * Math.sin(t * 9.5 * rpmScale + i * 0.9) * (0.4 + S.stress + S.pump) + stutter);
     });
+
+    const pCoil = hydraulicCore.userData.pumpCoilMat;
+    if (pCoil) {
+      if (S.pumpHealth === 'healthy') {
+        pCoil.color.setHex(0x10b981);
+        pCoil.emissive.setHex(0x10b981);
+        pCoil.emissiveIntensity = 0.75 + 0.25 * Math.sin(t * 3.0);
+      } else if (S.pumpHealth === 'fault') {
+        pCoil.color.setHex(0xff4757);
+        pCoil.emissive.setHex(0xff2e43);
+        pCoil.emissiveIntensity = 1.1 + 0.75 * Math.sin(t * 14.0);
+      } else if (S.pumpHealth === 'warn') {
+        pCoil.color.setHex(0xff6b2c);
+        pCoil.emissive.setHex(0xff6b2c);
+        pCoil.emissiveIntensity = 0.75 + 0.35 * Math.sin(t * 5.0);
+      } else {
+        pCoil.color.setHex(0x22d3ee);
+        pCoil.emissive.setHex(0x0ea5c6);
+        pCoil.emissiveIntensity = 0.42;
+      }
+    }
 
     // High-rise cab explodes gently outward on full teardown
     cab.position.x = 0.80 + ex * 0.72;
     cab.position.y = 1.02 + ex * 0.34;
 
-    // Roof warning beacon (<= 1.5 Hz WCAG flash-safe)
-    const alertIntensity = S.rock > 0.3 || S.stress > 0.72 ? 1.0 : 0.18;
-    const beaconPulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2.4);
-    beaconMat.emissiveIntensity = 0.2 + alertIntensity * beaconPulse * 1.8;
+    // Roof warning beacon (adapts to scenario mode: panic / chime / nominal / legacy)
+    if (S.beaconMode === 'panic') {
+      beaconMat.color.setHex(0xff4757);
+      beaconMat.emissive.setHex(0xff2e43);
+      beaconMat.emissiveIntensity = 0.5 + 1.9 * (0.5 + 0.5 * Math.sin(t * Math.PI * 3.0));
+    } else if (S.beaconMode === 'chime') {
+      beaconMat.color.setHex(0x10b981);
+      beaconMat.emissive.setHex(0x10b981);
+      beaconMat.emissiveIntensity = 0.45 + 0.85 * (0.5 + 0.5 * Math.sin(t * 2.4));
+    } else if (S.beaconMode === 'nominal') {
+      beaconMat.color.setHex(0x22d3ee);
+      beaconMat.emissive.setHex(0x0ea5c6);
+      beaconMat.emissiveIntensity = 0.35;
+    } else {
+      beaconMat.color.setHex(0xff6b2c);
+      beaconMat.emissive.setHex(0xff4500);
+      const alertIntensity = S.rock > 0.3 || S.stress > 0.72 ? 1.0 : 0.18;
+      const beaconPulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2.4);
+      beaconMat.emissiveIntensity = 0.2 + alertIntensity * beaconPulse * 1.8;
+    }
 
     // Articulated digging kinematics + rock impact jitter
     const rockJitter = S.rock * 0.014 * Math.sin(t * 36.0);

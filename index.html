@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
     <script type="importmap">
       {
         "imports": {
@@ -77,14 +77,14 @@
             <span>TERRACORTEX</span>
           </h1>
           <p class="hero-sub">
-            Sistem kecerdasan operasional berbasis IoT &amp; Edge-AI untuk
-            pemantauan beban, anomali hidrolik, dan prioritas perawatan
-            excavator tambang.
+            Sistem pemantauan &amp; pemeliharaan cerdas ekskavator hidraulik
+            dari tepi hingga pusat armada. Pilih 4 filter masalah di bawah
+            untuk simulasi 3D sebelum &amp; sesudah solusi.
           </p>
 
           <div class="hero-actions">
             <button type="button" class="pill-cta" id="heroCta">
-              Inspect Sensors
+              Simulasi 4 Masalah →
             </button>
             <button type="button" class="pill-ghost" id="heroExplodeCta">
               Explode Rig
@@ -98,6 +98,104 @@
             <div><span>ONNX P95</span><b>0.78 MS</b></div>
           </div>
         </section>
+
+        <!-- Contextual Problem Simulation Card (Right Float — 4 Latar Belakang Masalah TA) -->
+        <aside
+          class="inspector-card problem-card"
+          id="problemCard"
+          aria-label="Simulasi Latar Belakang Masalah TerraCortex"
+        >
+          <div class="ins-top">
+            <div>
+              <div class="ins-kicker-row">
+                <span class="ins-kicker" id="pcKicker"
+                  >MASALAH 01 / 04 · EDGE IOT</span
+                >
+                <span class="pc-owner-pill" id="pcOwner"
+                  >Rezha Ajwa Putri A.</span
+                >
+              </div>
+              <h2 class="ins-title" id="pcTitle">
+                Sinyal Cepat Hilang &amp; Alarm Palsu 8-Bit
+              </h2>
+            </div>
+            <button
+              type="button"
+              class="ins-close"
+              id="pcCloseBtn"
+              aria-label="Kembali ke tampilan overview"
+            >
+              ×
+            </button>
+          </div>
+
+          <div
+            class="pc-state-toggle"
+            id="pcStateToggle"
+            role="tablist"
+            aria-label="Bandingkan kondisi masalah dan solusi TerraCortex"
+          >
+            <button
+              type="button"
+              class="pc-st-btn on is-problem"
+              data-state="problem"
+              role="tab"
+              aria-selected="true"
+            >
+              ● Masalah (Sebelum)
+            </button>
+            <button
+              type="button"
+              class="pc-st-btn"
+              data-state="solution"
+              role="tab"
+              aria-selected="false"
+            >
+              ✦ Solusi TerraCortex
+            </button>
+          </div>
+
+          <div class="pc-subcase-bar" id="pcSubCaseBar" hidden>
+            <span class="pc-sub-label">KASUS UJI:</span>
+            <div class="pc-sub-btns">
+              <button type="button" class="on" data-sub="rock_healthy">
+                Batu Keras (Sehat)
+              </button>
+              <button type="button" data-sub="pump_fault">
+                Pompa Rusak Asli
+              </button>
+            </div>
+          </div>
+
+          <p class="ins-summary pc-summary" id="pcSummary"></p>
+
+          <div class="ins-metrics pc-metrics" id="pcMetrics">
+            <div>
+              <span id="pcM1Label">SAMPLING</span><b id="pcM1Val">0.4 HZ</b>
+            </div>
+            <div>
+              <span id="pcM2Label">KAVITASI</span><b id="pcM2Val">TERLEWAT</b>
+            </div>
+            <div>
+              <span id="pcM3Label">MODEL</span><b id="pcM3Val">768 KB</b>
+            </div>
+          </div>
+
+          <canvas
+            id="problemViz"
+            class="pc-viz"
+            aria-label="Visualisasi live simulasi masalah dan solusi"
+          ></canvas>
+
+          <div class="ins-foot-actions">
+            <button type="button" class="ins-act-sec" id="pcPrevBtn">
+              ← Sebelumnya
+            </button>
+            <button type="button" class="ins-act-pri" id="pcNextBtn">
+              Berikutnya →
+            </button>
+          </div>
+        </aside>
 
         <!-- Contextual Active Sensor Inspector Card (Right Float — Ringkas + Tombol Detail) -->
         <aside
@@ -279,7 +377,7 @@
 
         <!-- Bottom Floating Frosted Glass Interactive Dock -->
         <footer class="bottom-bar">
-          <div class="dock-shell">
+          <div class="dock-shell mode-problems" id="dockShell">
             <button
               type="button"
               id="play"
@@ -292,13 +390,33 @@
             </button>
 
             <div
-              class="dock-tabs"
+              class="dock-mode-switch"
+              id="dockModeSwitch"
+              role="group"
+              aria-label="Mode simulasi 3D"
+            >
+              <button type="button" class="on" data-dock-mode="problems">
+                4 Masalah TA
+              </button>
+              <button type="button" data-dock-mode="hardware">Hardware</button>
+            </div>
+
+            <div
+              class="dock-tabs problem-tabs"
+              id="problemTabs"
+              role="group"
+              aria-label="Filter simulasi 4 latar belakang masalah"
+            ></div>
+
+            <div
+              class="dock-tabs hw-tabs"
               id="asm"
               role="group"
               aria-label="Excavator assemblies and sensors"
+              hidden
             ></div>
 
-            <div class="dock-meta">
+            <div class="dock-meta" id="dockMeta" hidden>
               <span id="tc">00:00 / 00:25</span>
             </div>
 
@@ -311,6 +429,7 @@
               aria-valuemin="0"
               aria-valuemax="25"
               aria-valuenow="0"
+              hidden
             >
               <div class="rail-bg"></div>
               <div id="fill" class="rail-fill"></div>
@@ -321,7 +440,10 @@
           <div class="scroll-cue">
             <span id="rigBadge">XCMG XE4000</span>
             <span class="cue-sep">·</span>
-            <span id="msg">CLICK ANY 3D SENSOR TO INSPECT · DRAG TO ORBIT</span>
+            <span id="msg"
+              >KEYS 1–4: FILTER MASALAH · T: MASALAH/SOLUSI · DRAG TO
+              ORBIT</span
+            >
             <span class="cue-sep">·</span>
             <a href="#sensorsSection" class="scroll-down-link"
               >SCROLL TO SENSORS ↓</a

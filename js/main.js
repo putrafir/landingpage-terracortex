@@ -21,6 +21,13 @@ import { buildTerraCortexSensors } from './sensors.js';
 import { createHybridGlbManager } from './glb-loader.js';
 import { SENSOR_CATALOG, SECTION_COMPONENTS, getSensorById } from './sensor-catalog.js';
 import { createComponentStudio } from './component-studio.js';
+import {
+  PROBLEM_ORDER,
+  PROBLEM_SCENARIOS,
+  evaluateProblemScenario,
+  renderProblemVisualizer,
+} from './problem-scenarios.js';
+import { buildProblemFx } from './problem-fx.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -94,6 +101,9 @@ const sensors = buildTerraCortexSensors(mats, {
 });
 scene.add(sensors.stage);
 scene.add(sensors.packets);
+
+const problemFx = buildProblemFx(mats, excavator.parts, sensors.anchors);
+scene.add(problemFx.root);
 
 const glbManager = createHybridGlbManager(scene, excavator.root);
 const componentStudio = createComponentStudio();
@@ -209,6 +219,195 @@ explodeTab.textContent = 'Exploded';
 explodeTab.onclick = () => focusSensorAt(19.25);
 $('asm').append(explodeTab);
 
+/* ---------- 4 Problem Simulation Mode State & Dock Controls ---------- */
+let simMode = 'problems'; // 'problems' | 'hardware'
+let activeProblemId = null; // null = Overview, or one of PROBLEM_ORDER
+let problemIsSolution = false;
+let problemSubCase = 'rock_healthy'; // 'rock_healthy' | 'pump_fault' (for M4 fleet-ops)
+let simClock = 0;
+let activeSimFx = null;
+let activeVizState = null;
+
+const problemTabEls = {};
+{
+  const ovBtn = document.createElement('button');
+  ovBtn.type = 'button';
+  ovBtn.dataset.problem = '';
+  ovBtn.textContent = 'Overview';
+  ovBtn.className = 'on';
+  ovBtn.onclick = () => selectProblem(null);
+  $('problemTabs').append(ovBtn);
+  problemTabEls[''] = ovBtn;
+
+  PROBLEM_ORDER.forEach(pid => {
+    const cfg = PROBLEM_SCENARIOS[pid];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.problem = pid;
+    b.innerHTML = `<span class="pt-dot" aria-hidden="true"></span>${cfg.tabLabel}`;
+    b.onclick = () => selectProblem(pid);
+    $('problemTabs').append(b);
+    problemTabEls[pid] = b;
+  });
+}
+
+function setDockMode(mode) {
+  simMode = mode === 'hardware' ? 'hardware' : 'problems';
+  const isProb = simMode === 'problems';
+  $('dockShell').classList.toggle('mode-problems', isProb);
+  $('problemTabs').hidden = !isProb;
+  $('asm').hidden = isProb;
+  $('dockMeta').hidden = isProb;
+  $('rail').hidden = isProb;
+
+  [...$('dockModeSwitch').children].forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.dockMode === simMode);
+  });
+
+  for (const k in manual) delete manual[k];
+  manSec = null;
+
+  if (isProb) {
+    lockedOnSensor = false;
+    $('inspectorCard').classList.remove('show');
+    syncProblemCardUI();
+  } else {
+    $('problemCard').classList.remove('show');
+    document.body.classList.remove('problem-active', 'sim-solution', 'sim-problem');
+  }
+}
+
+function syncProblemCardUI() {
+  for (const key in problemTabEls) {
+    const el = problemTabEls[key];
+    const isOn = (key === '' && !activeProblemId) || key === activeProblemId;
+    el.classList.toggle('on', isOn);
+    el.classList.toggle('is-sol', isOn && problemIsSolution);
+  }
+
+  const card = $('problemCard');
+  const isProbActive = simMode === 'problems' && !!activeProblemId;
+  document.body.classList.toggle('problem-active', isProbActive);
+  document.body.classList.toggle('sim-solution', isProbActive && problemIsSolution);
+  document.body.classList.toggle('sim-problem', isProbActive && !problemIsSolution);
+
+  if (!isProbActive) {
+    card.classList.remove('show', 'is-solution');
+    return;
+  }
+
+  const cfg = PROBLEM_SCENARIOS[activeProblemId];
+  const block = problemIsSolution ? cfg.solution : cfg.problem;
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  const prevCfg = PROBLEM_SCENARIOS[PROBLEM_ORDER[(idx - 1 + PROBLEM_ORDER.length) % PROBLEM_ORDER.length]];
+  const nextCfg = PROBLEM_SCENARIOS[PROBLEM_ORDER[(idx + 1) % PROBLEM_ORDER.length]];
+
+  card.classList.add('show');
+  card.classList.toggle('is-solution', problemIsSolution);
+
+  $('pcKicker').textContent = cfg.kicker;
+  $('pcOwner').textContent = cfg.owner;
+  $('pcTitle').textContent = cfg.title;
+
+  let summaryText = block.summary;
+  if (activeProblemId === 'fleet-ops' && problemSubCase === 'pump_fault') {
+    summaryText = problemIsSolution
+      ? 'Anomali pompa asli (α_t = 2,45) terdeteksi 1D-Conv AE. Agen Qwen3-4B yang diaudit Non-Leaking CSP Verifier + Reflexion Loop otomatis mengganti part kosong ke OEM Substitute SAP dan menjadwalkan Mobile Rig dalam batas RUL (0% pelanggaran).'
+      : 'Saat pompa benar-benar rusak (α_t = 2,45), agen LLM satu arah tanpa pemeriksa aturan logika sering memilih suku cadang berstok nol di SAP atau menjadwalkan servis melewati sisa umur pakai komponen (49,6% melanggar aturan).';
+  }
+  $('pcSummary').textContent = summaryText;
+
+  // Toggle Problem vs Solution buttons
+  [...$('pcStateToggle').children].forEach(btn => {
+    const isThis = (btn.dataset.state === 'solution') === problemIsSolution;
+    btn.classList.toggle('on', isThis);
+    btn.classList.toggle('is-problem', btn.dataset.state === 'problem');
+    btn.classList.toggle('is-solution', btn.dataset.state === 'solution');
+    btn.setAttribute('aria-selected', isThis ? 'true' : 'false');
+  });
+
+  // Optional M4 sub-case bar (Batu Keras Sehat vs Pompa Rusak Asli)
+  const subBar = $('pcSubCaseBar');
+  subBar.hidden = !cfg.hasSubCases;
+  if (cfg.hasSubCases) {
+    subBar.querySelectorAll('button[data-sub]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.sub === problemSubCase);
+    });
+  }
+
+  // 3 KPI metrics
+  const mIds = [
+    ['pcM1Label', 'pcM1Val'],
+    ['pcM2Label', 'pcM2Val'],
+    ['pcM3Label', 'pcM3Val'],
+  ];
+  block.metrics.forEach((m, i) => {
+    $(mIds[i][0]).textContent = m.label;
+    const valEl = $(mIds[i][1]);
+    valEl.textContent = m.value;
+    valEl.className = `tone-${m.tone}`;
+  });
+
+  $('pcPrevBtn').textContent = `← ${prevCfg.num} ${prevCfg.shortName}`;
+  $('pcNextBtn').textContent = `${nextCfg.num} ${nextCfg.shortName} →`;
+}
+
+function selectProblem(id, resetToProblem = true) {
+  if (simMode !== 'problems') setDockMode('problems');
+  activeProblemId = id && id in PROBLEM_SCENARIOS ? id : null;
+  if (resetToProblem) {
+    problemIsSolution = false;
+    if (activeProblemId === 'fleet-ops') problemSubCase = 'rock_healthy';
+  }
+  orbitX *= 0.12;
+  orbitY *= 0.12;
+  playing = true;
+  updatePlayIcon();
+  syncProblemCardUI();
+}
+
+function cycleNextProblem() {
+  if (!activeProblemId) {
+    selectProblem(PROBLEM_ORDER[0], true);
+    return;
+  }
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  selectProblem(PROBLEM_ORDER[(idx + 1) % PROBLEM_ORDER.length], true);
+}
+
+function cyclePrevProblem() {
+  if (!activeProblemId) {
+    selectProblem(PROBLEM_ORDER[PROBLEM_ORDER.length - 1], true);
+    return;
+  }
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  selectProblem(PROBLEM_ORDER[(idx - 1 + PROBLEM_ORDER.length) % PROBLEM_ORDER.length], true);
+}
+
+$('dockModeSwitch').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-dock-mode]');
+  if (!btn) return;
+  setDockMode(btn.dataset.dockMode);
+});
+
+$('pcStateToggle').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-state]');
+  if (!btn) return;
+  problemIsSolution = btn.dataset.state === 'solution';
+  syncProblemCardUI();
+});
+
+$('pcSubCaseBar').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-sub]');
+  if (!btn) return;
+  problemSubCase = btn.dataset.sub;
+  syncProblemCardUI();
+});
+
+$('pcCloseBtn').onclick = () => selectProblem(null);
+$('pcPrevBtn').onclick = () => cyclePrevProblem();
+$('pcNextBtn').onclick = () => cycleNextProblem();
+
 const manual = {};
 let manSec = null;
 let lastSec = null;
@@ -298,12 +497,20 @@ function cycleNextSensor() {
   else focusSensorAt(ASM.HYDRAULIC);
 }
 
-$('heroCta').onclick = () => cycleNextSensor();
-$('heroExplodeCta').onclick = () => {
-  const isExpl = flag('EXPLODED') || (lastSec && lastSec.det);
-  if (isExpl) {
-    resumeTour(ASM.HERO);
+$('heroCta').onclick = () => {
+  if (simMode === 'problems') {
+    cycleNextProblem();
   } else {
+    cycleNextSensor();
+  }
+};
+$('heroExplodeCta').onclick = () => {
+  const isExpl = simMode === 'hardware' && (flag('EXPLODED') || (lastSec && lastSec.det));
+  if (isExpl) {
+    setDockMode('problems');
+    selectProblem(null);
+  } else {
+    setDockMode('hardware');
     focusSensorAt(19.25);
   }
 };
@@ -665,6 +872,7 @@ const seekTo = t => {
 
 /* Lock camera & view squarely on a clicked sensor (no drifting away!) */
 const focusSensorAt = t => {
+  if (simMode !== 'hardware') setDockMode('hardware');
   playT = clamp(t, 0, DUR - 0.001);
   lockedOnSensor = true;
   playing = false;
@@ -683,6 +891,11 @@ const resumeTour = (startT = null) => {
 };
 
 $('play').onclick = () => {
+  if (simMode === 'problems') {
+    playing = !playing;
+    updatePlayIcon();
+    return;
+  }
   if (lockedOnSensor) {
     resumeTour();
     return;
@@ -789,12 +1002,29 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') {
     e.preventDefault();
     $('play').click();
+  } else if (e.key === '1') {
+    selectProblem(PROBLEM_ORDER[0]);
+  } else if (e.key === '2') {
+    selectProblem(PROBLEM_ORDER[1]);
+  } else if (e.key === '3') {
+    selectProblem(PROBLEM_ORDER[2]);
+  } else if (e.key === '4') {
+    selectProblem(PROBLEM_ORDER[3]);
+  } else if (e.key === '0' || e.key === 'Escape') {
+    if (simMode === 'problems' && activeProblemId) selectProblem(null);
+  } else if ((e.key === 't' || e.key === 'T') && simMode === 'problems' && activeProblemId) {
+    problemIsSolution = !problemIsSolution;
+    syncProblemCardUI();
   } else if (e.key === 'h' || e.key === 'H') {
     hudToggle.checked = !hudToggle.checked;
     hudToggle.dispatchEvent(new Event('change'));
   } else if (e.key === 'e' || e.key === 'E') {
-    manual.EXPLODED = !flag('EXPLODED');
-    manSec = lastSec;
+    if (simMode === 'problems') {
+      $('heroExplodeCta').click();
+    } else {
+      manual.EXPLODED = !flag('EXPLODED');
+      manSec = lastSec;
+    }
   }
 });
 
@@ -914,63 +1144,103 @@ const setTxt = (el, v) => {
 let telemetrySnap = { bar: 160, cav: 28, vib: 0.6, temp: 64, rpm: 1320, bkt: 48, cmsi: 32, strata: 'SOFT_SOIL' };
 
 function apply(t, wall) {
-  for (const k in TR) S[k] = sample(TR[k], t);
-  const sec = secAt(t);
-  if (sec !== lastSec) {
-    lastSec = sec;
-    if (manSec && manSec !== sec) {
-      for (const k in manual) delete manual[k];
-      manSec = null;
+  let goalTx;
+  let goalTy;
+  let goalTz;
+  let goalAz;
+  let goalEl;
+  let goalDist;
+
+  if (simMode === 'problems') {
+    const pState = evaluateProblemScenario(activeProblemId, problemIsSolution, problemSubCase, simClock);
+    Object.assign(S, pState.S);
+    telemetrySnap = pState.telemetry;
+    activeSimFx = pState.simFx;
+    activeVizState = pState.vizState;
+
+    const isAnom = !!telemetrySnap.isAnom;
+    reactiveGlow.intensity = 0.28 + (S.rock || 0) * 1.9 + (isAnom ? 0.65 : 0);
+    if (problemIsSolution && activeProblemId) {
+      reactiveGlow.color.setHex(0x10b981);
+    } else {
+      reactiveGlow.color.setHex(isAnom ? 0xff4757 : S.rock > 0.4 ? 0xff6b2c : 0xf4b41a);
     }
+
+    excavator.update(S, simClock, 0);
+    glbManager.update(S);
+    const showLegacyPackets = activeProblemId !== 'edge-iot' && activeProblemId !== 'data-pipeline';
+    sensors.update(S, simClock, telemetrySnap, showLegacyPackets, activeSimFx);
+
+    goalAz = pState.cam.az;
+    goalEl = pState.cam.el;
+    goalDist = pState.cam.dist;
+    goalTx = pState.cam.tx;
+    goalTy = pState.cam.ty;
+    goalTz = pState.cam.tz;
+  } else {
+    activeSimFx = null;
+    activeVizState = null;
+    for (const k in TR) S[k] = sample(TR[k], t);
+    S.pumpCavJitter = 0;
+    S.pumpHealth = null;
+    S.beaconMode = null;
+
+    const sec = secAt(t);
+    if (sec !== lastSec) {
+      lastSec = sec;
+      if (manSec && manSec !== sec) {
+        for (const k in manual) delete manual[k];
+        manSec = null;
+      }
+    }
+
+    if ('EXPLODED' in manual) {
+      S.expl = manual.EXPLODED ? 1 : sec.det ? 0 : S.expl;
+      if (manual.EXPLODED) {
+        S.hood = 1;
+        S.pump = 1;
+        S.edgeIso = 1;
+      }
+    }
+
+    telemetrySnap = {
+      bar: pressureBar(t),
+      cav: cavitationHz(t),
+      vib: vibrationG(t),
+      temp: oilTempC(t),
+      rpm: engineRpm(t),
+      bkt: bucketAngleDeg(t),
+      cmsi: cmsiScore(t),
+      strata: soilStrataLabel(t),
+    };
+
+    reactiveGlow.intensity = 0.25 + S.rock * 2.2;
+    reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
+
+    const animT = lockedOnSensor ? wall : t;
+    const trackPhase = animT * 0.04 * S.trackV;
+    excavator.update(S, animT, trackPhase);
+    glbManager.update(S);
+    sensors.update(S, animT, telemetrySnap, flag('DATA FLOW'), null);
+
+    const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
+    const proMode = document.body.classList.contains('pro-hud');
+    goalTx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
+    goalTy = S.ty;
+    goalTz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
+    goalAz = S.az + turn;
+    goalEl = S.el;
+    goalDist = S.dist;
   }
 
-  if ('EXPLODED' in manual) {
-    S.expl = manual.EXPLODED ? 1 : sec.det ? 0 : S.expl;
-    if (manual.EXPLODED) {
-      S.hood = 1;
-      S.pump = 1;
-      S.edgeIso = 1;
-    }
-  }
-
-  telemetrySnap = {
-    bar: pressureBar(t),
-    cav: cavitationHz(t),
-    vib: vibrationG(t),
-    temp: oilTempC(t),
-    rpm: engineRpm(t),
-    bkt: bucketAngleDeg(t),
-    cmsi: cmsiScore(t),
-    strata: soilStrataLabel(t),
-  };
-
-  // Reactive studio under-glow intensifies softly during rock anomaly
-  reactiveGlow.intensity = 0.25 + S.rock * 2.2;
-  reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
-
-  // Keep pump, fan, vibration arrows, LEDs & data particles smoothly alive even while camera is locked on a sensor!
-  const animT = lockedOnSensor ? wall : t;
-  const trackPhase = animT * 0.04 * S.trackV;
-  excavator.update(S, animT, trackPhase);
-  glbManager.update(S);
-  sensors.update(S, animT, telemetrySnap, flag('DATA FLOW'));
-
-  // Camera spherical orbit with direct silky damping (glides directly to any clicked sensor without passing through intermediate views!)
+  // Camera spherical orbit with direct silky damping
   orbitXs += (orbitX - orbitXs) * 0.12;
   orbitYs += (orbitY - orbitYs) * 0.12;
-  const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
-  const proMode = document.body.classList.contains('pro-hud');
-  const goalTx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
-  const goalTz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
-  const goalAz = S.az + turn;
-  const goalEl = S.el;
-  const goalDist = S.dist;
 
   if (!camSmooth.init || scrub) {
-    Object.assign(camSmooth, { az: goalAz, el: goalEl, dist: goalDist, tx: goalTx, ty: S.ty, tz: goalTz, init: true });
+    Object.assign(camSmooth, { az: goalAz, el: goalEl, dist: goalDist, tx: goalTx, ty: goalTy, tz: goalTz, init: true });
   } else {
-    const k = lockedOnSensor ? 0.11 : 0.18;
-    // Shortest-angle wrap for azimuth glide
+    const k = simMode === 'problems' ? 0.10 : lockedOnSensor ? 0.11 : 0.18;
     let dAz = goalAz - camSmooth.az;
     while (dAz > Math.PI) dAz -= Math.PI * 2;
     while (dAz < -Math.PI) dAz += Math.PI * 2;
@@ -978,7 +1248,7 @@ function apply(t, wall) {
     camSmooth.el += (goalEl - camSmooth.el) * k;
     camSmooth.dist += (goalDist - camSmooth.dist) * k;
     camSmooth.tx += (goalTx - camSmooth.tx) * k;
-    camSmooth.ty += (S.ty - camSmooth.ty) * k;
+    camSmooth.ty += (goalTy - camSmooth.ty) * k;
     camSmooth.tz += (goalTz - camSmooth.tz) * k;
   }
 
@@ -994,18 +1264,32 @@ function apply(t, wall) {
     tg.z + Math.cos(az) * Math.cos(el) * d,
   );
   camera.lookAt(tg);
+  problemFx.update(
+    simMode === 'problems' ? activeProblemId : null,
+    problemIsSolution,
+    problemSubCase,
+    simMode === 'problems' ? simClock : t,
+    S,
+    activeVizState,
+    camera,
+  );
 }
 
 function hud(t) {
   const sec = lastSec || SECT[0];
   const tm = telemetrySnap;
-  const isAnom = tm.bar > 285 || tm.cmsi >= 82;
-  const det = !!sec.det || flag('EXPLODED');
+  const isAnom = tm.isAnom !== undefined ? tm.isAnom : tm.bar > 285 || tm.cmsi >= 82;
+  const det = simMode === 'hardware' && (!!sec.det || flag('EXPLODED'));
   const proMode = document.body.classList.contains('pro-hud');
 
-  // Left Hero Copy stays fixed as TERRACORTEX; only CTA action text adapts cleanly
-  setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
-  setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
+  // Left Hero CTA adapts cleanly to active mode
+  if (simMode === 'problems') {
+    setTxt($('heroCta'), activeProblemId ? 'Masalah Berikutnya →' : 'Simulasi 4 Masalah →');
+    setTxt($('heroExplodeCta'), 'Explode Rig');
+  } else {
+    setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
+    setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
+  }
 
   // Micro telemetry strip
   setTxt($('microCmsi'), `${tm.cmsi} / 100`);
@@ -1014,79 +1298,95 @@ function hud(t) {
   setTxt($('microStrata'), tm.strata);
   $('microStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
 
-  // Contextual Right-Side Glass Inspector Card (Ringkas + Component Chips + Lihat Detail ->)
+  // Contextual Right-Side Cards (Problem Simulation Card in 'problems' mode vs Sensor Inspector in 'hardware' mode)
   const insCard = $('inspectorCard');
-  if (sec.ins && !proMode) {
-    insCard.classList.add('show');
-    setTxt($('insKicker'), sec.ins.kicker);
-    $('insLockPill').classList.toggle('on', lockedOnSensor);
-    setTxt($('insTitle'), sec.ins.title);
-    setTxt($('insSummary'), sec.ins.func);
-    setTxt($('insM1Label'), sec.ins.m1);
-    setTxt($('insM2Label'), sec.ins.m2);
-    setTxt($('insM3Label'), sec.ins.m3);
-
-    // Render clickable component chips for this section (only when section changes)
-    const secKey = sec.b || 'ALL';
-    if (insCard.dataset.secKey !== secKey) {
-      insCard.dataset.secKey = secKey;
-      const compIds = SECTION_COMPONENTS[secKey] || ['ps-array'];
-      const wrap = $('insCompChips');
-      wrap.innerHTML = '';
-      compIds.forEach(cid => {
-        const item = getSensorById(cid);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = item.shortName;
-        btn.onclick = () => openSensorDetail(item.id);
-        wrap.append(btn);
-      });
-    }
-
-    // Populate contextual live metric values per active module
-    if (sec.b === 'HYDRAULIC') {
-      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
-      setTxt($('insM2Val'), `${tm.temp.toFixed(1)} °C`);
-      setTxt($('insM3Val'), '0.8514');
-    } else if (sec.b === 'BOOM IMU') {
-      setTxt($('insM1Val'), `${tm.vib.toFixed(2)} G`);
-      setTxt($('insM2Val'), fmtDeg(S.boom * 57.3));
-      setTxt($('insM3Val'), '35 HZ');
-    } else if (sec.b === 'BUCKET') {
-      setTxt($('insM1Val'), tm.strata);
-      setTxt($('insM2Val'), `${tm.bkt}°`);
-      setTxt($('insM3Val'), '99.45%');
-    } else if (sec.b === 'ESP32 EDGE') {
-      setTxt($('insM1Val'), '0.78 MS');
-      setTxt($('insM2Val'), `${tm.rpm}`);
-      setTxt($('insM3Val'), 'MQTT LIVE');
-    } else if (sec.det) {
-      setTxt($('insM1Val'), '6 NODES');
-      setTxt($('insM2Val'), '2 ONNX');
-      setTxt($('insM3Val'), 'EXPLODED');
-    } else {
-      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
-      setTxt($('insM2Val'), `${tm.cav} HZ`);
-      setTxt($('insM3Val'), `${tm.cmsi} / 100`);
-    }
-    renderWaveform($('miniChart'), t);
-  } else {
+  const probCard = $('problemCard');
+  if (simMode === 'problems') {
     insCard.classList.remove('show');
-  }
+    if (activeProblemId && !proMode) {
+      probCard.classList.add('show');
+      renderProblemVisualizer($('problemViz'), activeProblemId, problemIsSolution, problemSubCase, activeVizState, simClock);
+    } else {
+      probCard.classList.remove('show');
+    }
 
-  // Bottom dock progress & log line
-  const pct = (t / DUR) * 100;
-  $('fill').style.width = `${pct}%`;
-  $('knob').style.left = `${pct}%`;
-  $('rail').setAttribute('aria-valuenow', String(Math.floor(t)));
-  setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
-  setTxt($('msg'), sec.log);
+    const cfg = activeProblemId ? PROBLEM_SCENARIOS[activeProblemId] : null;
+    const block = cfg ? (problemIsSolution ? cfg.solution : cfg.problem) : null;
+    setTxt(
+      $('msg'),
+      block ? block.log : 'KEYS 1–4: FILTER MASALAH · T: MASALAH/SOLUSI · DRAG TO ORBIT',
+    );
+  } else {
+    probCard.classList.remove('show');
+    if (sec.ins && !proMode) {
+      insCard.classList.add('show');
+      setTxt($('insKicker'), sec.ins.kicker);
+      $('insLockPill').classList.toggle('on', lockedOnSensor);
+      setTxt($('insTitle'), sec.ins.title);
+      setTxt($('insSummary'), sec.ins.func);
+      setTxt($('insM1Label'), sec.ins.m1);
+      setTxt($('insM2Label'), sec.ins.m2);
+      setTxt($('insM3Label'), sec.ins.m3);
 
-  // Active states on bottom dock tabs
-  for (const k in asmEls) {
-    asmEls[k].classList.toggle('on', !det && sec.b === k);
+      const secKey = sec.b || 'ALL';
+      if (insCard.dataset.secKey !== secKey) {
+        insCard.dataset.secKey = secKey;
+        const compIds = SECTION_COMPONENTS[secKey] || ['ps-array'];
+        const wrap = $('insCompChips');
+        wrap.innerHTML = '';
+        compIds.forEach(cid => {
+          const item = getSensorById(cid);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = item.shortName;
+          btn.onclick = () => openSensorDetail(item.id);
+          wrap.append(btn);
+        });
+      }
+
+      if (sec.b === 'HYDRAULIC') {
+        setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+        setTxt($('insM2Val'), `${tm.temp.toFixed(1)} °C`);
+        setTxt($('insM3Val'), '0.8514');
+      } else if (sec.b === 'BOOM IMU') {
+        setTxt($('insM1Val'), `${tm.vib.toFixed(2)} G`);
+        setTxt($('insM2Val'), fmtDeg(S.boom * 57.3));
+        setTxt($('insM3Val'), '35 HZ');
+      } else if (sec.b === 'BUCKET') {
+        setTxt($('insM1Val'), tm.strata);
+        setTxt($('insM2Val'), `${tm.bkt}°`);
+        setTxt($('insM3Val'), '99.45%');
+      } else if (sec.b === 'ESP32 EDGE') {
+        setTxt($('insM1Val'), '0.78 MS');
+        setTxt($('insM2Val'), `${tm.rpm}`);
+        setTxt($('insM3Val'), 'MQTT LIVE');
+      } else if (sec.det) {
+        setTxt($('insM1Val'), '6 NODES');
+        setTxt($('insM2Val'), '2 ONNX');
+        setTxt($('insM3Val'), 'EXPLODED');
+      } else {
+        setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+        setTxt($('insM2Val'), `${tm.cav} HZ`);
+        setTxt($('insM3Val'), `${tm.cmsi} / 100`);
+      }
+      renderWaveform($('miniChart'), t);
+    } else {
+      insCard.classList.remove('show');
+    }
+
+    // Bottom dock progress & log line (Hardware mode)
+    const pct = (t / DUR) * 100;
+    $('fill').style.width = `${pct}%`;
+    $('knob').style.left = `${pct}%`;
+    $('rail').setAttribute('aria-valuenow', String(Math.floor(t)));
+    setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
+    setTxt($('msg'), sec.log);
+
+    for (const k in asmEls) {
+      asmEls[k].classList.toggle('on', !det && sec.b === k);
+    }
+    explodeTab.classList.toggle('on', det);
   }
-  explodeTab.classList.toggle('on', det);
 
   // Pro HUD Drawers (updated cleanly when visible)
   if (proMode) {
@@ -1107,14 +1407,20 @@ function hud(t) {
     setTxt($('cavVal'), String(tm.cav));
     setTxt($('aeState'), isAnom ? '1D-CONV AE ANOMALY' : '1D-CONV AE NOMINAL');
     $('aeState').style.color = isAnom ? 'var(--danger)' : 'var(--emerald)';
-    renderWaveform($('chart'), t);
+    renderWaveform($('chart'), simMode === 'problems' ? simClock % DUR : t);
 
     setTxt($('oilVal'), `${tm.temp.toFixed(1)} °C`);
     setTxt($('rpmVal'), `${tm.rpm} RPM`);
     setTxt($('vibVal'), `${tm.vib.toFixed(2)} G`);
-    const alpha = isAnom ? (1.85 + 0.62 * Math.sin(t * 4.5)).toFixed(2) : (0.24 + 0.14 * S.stress).toFixed(2);
+    const alpha =
+      tm.alpha !== undefined
+        ? Number(tm.alpha).toFixed(2)
+        : isAnom
+          ? (1.85 + 0.62 * Math.sin(t * 4.5)).toFixed(2)
+          : (0.24 + 0.14 * S.stress).toFixed(2);
     setTxt($('alphaVal'), alpha);
-    setTxt($('rt'), `00:00:${String(Math.floor(t)).padStart(2, '0')}`);
+    const rtSec = Math.floor(simMode === 'problems' ? simClock % 60 : t);
+    setTxt($('rt'), `00:00:${String(rtSec).padStart(2, '0')}`);
 
     setTxt($('ddStrata'), tm.strata);
     $('ddStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
@@ -1147,11 +1453,17 @@ function hud(t) {
       setTxt(row.s, vals[i].txt);
     });
     const stg = $('sentag');
-    setTxt(stg, det ? 'EXPLODED' : isAnom ? 'OVERLOAD' : sec.tag);
+    setTxt(stg, det ? 'EXPLODED' : isAnom ? 'OVERLOAD' : simMode === 'problems' ? 'NOMINAL' : sec.tag);
     stg.className = `ctag${isAnom ? ' crit' : sec.hot || det ? ' hot' : ''}`;
 
     subEls.forEach((s, i) => {
-      const active = sec.subIdx === i || (isAnom && i === 4) || (t >= 21.2 && i === 5);
+      const active =
+        simMode === 'problems'
+          ? (activeProblemId === 'edge-iot' && i === 0) ||
+            (activeProblemId === 'data-pipeline' && i === 3) ||
+            (activeProblemId === 'cabin-operator' && i === 2) ||
+            (activeProblemId === 'fleet-ops' && (i === 4 || i === 5))
+          : sec.subIdx === i || (isAnom && i === 4) || (t >= 21.2 && i === 5);
       s.d.classList.toggle('on', active);
       let txt = SUBS[i][2];
       if (det) txt = 'EXPLODED';
@@ -1166,10 +1478,23 @@ function hud(t) {
   }
 
   // Project 3D sensor anchors to crisp SVG leader lines & floating callouts
-  const want = flag('LABELS') ? LABELS[sec.lab] || LABELS.all : [];
+  let want = [];
+  if (simMode === 'problems') {
+    if (activeProblemId) {
+      const cfg = PROBLEM_SCENARIOS[activeProblemId];
+      const block = problemIsSolution ? cfg.solution : cfg.problem;
+      want =
+        activeProblemId === 'fleet-ops' && problemSubCase === 'pump_fault' && block.faultLabels
+          ? block.faultLabels
+          : block.labels || [];
+    }
+  } else {
+    want = flag('LABELS') ? LABELS[sec.lab] || LABELS.all : [];
+  }
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const leftBound = proMode ? 31 * rem : 38 * rem;
-  const rightBound = proMode ? W - 31 * rem : sec.ins ? W - 35 * rem : W - 6 * rem;
+  const leftBound = proMode ? 31 * rem : simMode === 'problems' && activeProblemId ? 35 * rem : 38 * rem;
+  const rightCardVisible = simMode === 'problems' ? !!activeProblemId : !!sec.ins;
+  const rightBound = proMode ? W - 31 * rem : rightCardVisible ? W - 39.8 * rem : W - 6 * rem;
 
   tagEl.forEach((e, i) => {
     const l = want[i];
@@ -1179,8 +1504,9 @@ function hud(t) {
       e.c.setAttribute('opacity', '0');
       return;
     }
-    if (e.key !== l[1]) {
-      e.key = l[1];
+    const labelKey = `${l[1]}|${l[2]}`;
+    if (e.key !== labelKey) {
+      e.key = labelKey;
       e.d.innerHTML = `<b></b>${l[1]}<i>${l[2]}</i>`;
     }
     sensors.anchors[l[0]].updateWorldMatrix(true, false);
@@ -1222,7 +1548,9 @@ function loop(now) {
       }
     } else {
       if (heroVisible) {
-        if (!lockedOnSensor && playing && !scrub) {
+        if (simMode === 'problems') {
+          if (playing) simClock += dt;
+        } else if (!lockedOnSensor && playing && !scrub) {
           playT = (playT + dt) % DUR;
         }
         apply(playT, wall);
@@ -1239,6 +1567,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+syncProblemCardUI();
 document.fonts.ready.then(() => {
   apply(playT, performance.now() / 1000);
   hud(playT);
