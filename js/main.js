@@ -254,8 +254,6 @@ function setDockMode(mode) {
   simMode = mode === 'problems' ? 'problems' : 'hardware';
   const isProb = simMode === 'problems';
   $('dockShell').classList.toggle('mode-problems', isProb);
-  $('dockModeSwitch').hidden = !isProb;
-  $('qaDemoBanner').hidden = !isProb;
   $('problemTabs').hidden = !isProb;
   $('asm').hidden = isProb;
   $('dockMeta').hidden = isProb;
@@ -417,14 +415,9 @@ $('pcSubCaseBar').addEventListener('click', e => {
   syncProblemCardUI();
 });
 
-$('pcCloseBtn').onclick = () => exitQaUpgradeDemo();
-$('qaExitBtn').onclick = () => exitQaUpgradeDemo();
+$('pcCloseBtn').onclick = () => selectProblem(null);
 $('pcPrevBtn').onclick = () => cyclePrevProblem();
 $('pcNextBtn').onclick = () => cycleNextProblem();
-
-document.querySelectorAll('button[data-qa-demo]').forEach(btn => {
-  btn.addEventListener('click', () => openQaUpgradeDemo(btn.dataset.qaDemo));
-});
 
 const manual = {};
 let manSec = null;

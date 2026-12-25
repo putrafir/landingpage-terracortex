@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=5" />
+    <link rel="stylesheet" href="./styles.css?v=8" />
     <script type="importmap">
       {
         "imports": {
@@ -110,14 +110,6 @@
         <div id="tags" aria-hidden="true"></div>
         <div id="hoverTip" role="status" aria-live="polite"></div>
 
-        <!-- Optional Q&A Upgrade Demo Banner (hidden in normal Slide 1–6 Hardware Mode) -->
-        <div class="qa-demo-banner" id="qaDemoBanner" hidden>
-          <span class="qa-pill">MODE Q&amp;A · DEMO UPGRADE TA</span>
-          <button type="button" class="qa-exit-btn" id="qaExitBtn">
-            ← Kembali ke Mode Hardware
-          </button>
-        </div>
-
         <!-- Editorial Hero Copy (Left Float — Slide 1 Pembukaan & Identitas Tim) -->
         <section class="hero-copy" id="heroCopy">
           <div class="hero-eyebrow">
@@ -149,13 +141,21 @@
           </div>
 
           <div class="hero-defense-meta" aria-label="Identitas tim sidang TA">
-            <div>
-              <span>TIM TA</span>
-              <b>Ahmad · Rezha · Nafis · Arifah</b>
+            <div class="hdm-block">
+              <span class="hdm-lbl">TIM TERRACORTEX</span>
+              <ul class="hdm-team-list">
+                <li>Ahmad Putra Firdaus</li>
+                <li>Rezha Ajwa Putri Alvianti</li>
+                <li>M. Nafis Fakhrudin</li>
+                <li>Arifah Nur Basyiroh Machi</li>
+              </ul>
             </div>
-            <div>
-              <span>PEMBIMBING</span>
-              <b>Sepyan Purnama K., M.Kom. · Arif Fahmi, M.T.</b>
+            <div class="hdm-block hdm-advisors">
+              <span class="hdm-lbl">DOSEN PEMBIMBING</span>
+              <p>
+                Sepyan Purnama Kristanto, S.Kom., M.Kom. &amp; Arif Fahmi, S.T.,
+                M.T.
+              </p>
             </div>
           </div>
         </section>
@@ -455,7 +455,6 @@
               id="dockModeSwitch"
               role="group"
               aria-label="Mode simulasi 3D"
-              hidden
             >
               <button type="button" data-dock-mode="problems">
                 4 Upgrade TA
@@ -1052,198 +1051,159 @@
           <div class="upg-grid">
             <!-- 1. REZHA -->
             <article class="upg-card">
-              <div class="upg-member">
+              <div class="upg-photo-wrap">
                 <img
                   src="./assets/team/rezha-ajwa.jpg"
                   alt="Rezha Ajwa Putri Alvianti"
                   loading="lazy"
                   decoding="async"
                 />
-                <div>
-                  <span class="upg-order">PAPARAN 01 · SLIDE 7–9</span>
-                  <h3>Rezha Ajwa Putri Alvianti</h3>
-                  <small>NIM 362358302122 · <code>terracortex-iot</code></small>
-                </div>
               </div>
-              <div class="upg-diff">
-                <div class="upg-box asis">
-                  <span>PURWARUPA LOMBA (AS-IS)</span>
-                  <p>
-                    Baca sensor lambat (<i>static tiling</i>) &amp; model FP32
-                    berat tanpa proteksi balik.
-                  </p>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">terracortex-iot</span>
+                  <span class="upg-nim">NIM 362358302122</span>
                 </div>
-                <div class="upg-box tobe">
-                  <span>UPGRADE RISET TA (TO-BE)</span>
-                  <p>
-                    Penyangga <b>100 Hz</b>, kompresi <b>Hybrid INT8</b> (230,7
-                    KB), kalibrasi <b>QATR</b> (0% FP), &amp; proteksi MQTT.
-                  </p>
+                <h3 class="upg-name">Rezha Ajwa Putri Alvianti</h3>
+                <div class="upg-role cyan">Perangkat Tepi &amp; Sensor</div>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Baca sensor lambat (<i>static tiling</i>) &amp; model FP32
+                      berat tanpa proteksi balik.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Penyangga <b>100 Hz</b>, kompresi <b>Hybrid INT8</b>
+                      (230,7 KB), kalibrasi <b>QATR</b> (0% FP), &amp; proteksi
+                      MQTT.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div class="upg-foot">
-                <span>Fokus: Perangkat Tepi &amp; Sensor</span>
-                <button
-                  type="button"
-                  class="upg-demo-btn"
-                  data-qa-demo="edge-iot"
-                >
-                  Demo 3D Q&amp;A ↗
-                </button>
               </div>
             </article>
 
             <!-- 2. NAFIS -->
             <article class="upg-card">
-              <div class="upg-member">
+              <div class="upg-photo-wrap">
                 <img
                   src="./assets/team/nafis-fakhrudin.jpg"
                   alt="M. Nafis Fakhrudin"
                   loading="lazy"
                   decoding="async"
                 />
-                <div>
-                  <span class="upg-order">PAPARAN 02 · SLIDE 10–12</span>
-                  <h3>M. Nafis Fakhrudin</h3>
-                  <small
-                    >NIM 362358302120 · <code>telemetry-pipeline-ta</code></small
-                  >
-                </div>
               </div>
-              <div class="upg-diff">
-                <div class="upg-box asis">
-                  <span>PURWARUPA LOMBA (AS-IS)</span>
-                  <p>
-                    Aliran MQTT langsung ke AI tanpa pembersihan duplikat &amp;
-                    penyelarasan waktu.
-                  </p>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">telemetry-pipeline-ta</span>
+                  <span class="upg-nim">NIM 362358302120</span>
                 </div>
-                <div class="upg-box tobe">
-                  <span>UPGRADE RISET TA (TO-BE)</span>
-                  <p>
-                    Pipeline Python <b>6 modul</b>, deduplikasi
-                    <b>SHA-256</b>, &amp; penyelarasan
-                    <b>Event-Time + Watermark</b> (0% salah jendela).
-                  </p>
+                <h3 class="upg-name">M. Nafis Fakhrudin</h3>
+                <div class="upg-role cyan">
+                  Jalur Pemrosesan Data Backend
                 </div>
-              </div>
-              <div class="upg-foot">
-                <span>Fokus: Jalur Pemrosesan Data Backend</span>
-                <button
-                  type="button"
-                  class="upg-demo-btn"
-                  data-qa-demo="data-pipeline"
-                >
-                  Demo 3D Q&amp;A ↗
-                </button>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Aliran MQTT langsung ke AI tanpa pembersihan duplikat
+                      &amp; penyelarasan waktu.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Pipeline Python <b>6 modul</b>, deduplikasi
+                      <b>SHA-256</b>, &amp; penyelarasan
+                      <b>Event-Time + Watermark</b> (0% salah jendela).
+                    </p>
+                  </div>
+                </div>
               </div>
             </article>
 
             <!-- 3. ARIFAH -->
             <article class="upg-card">
-              <div class="upg-member">
+              <div class="upg-photo-wrap">
                 <img
                   src="./assets/team/arifah-machi.jpg"
                   alt="Arifah Nur Basyiroh Machi"
                   loading="lazy"
                   decoding="async"
                 />
-                <div>
-                  <span class="upg-order">PAPARAN 03 · SLIDE 13–15</span>
-                  <h3>Arifah Nur Basyiroh Machi</h3>
-                  <small
-                    >NIM 362358302018 · <code>terracortex-operator</code></small
-                  >
-                </div>
               </div>
-              <div class="upg-diff">
-                <div class="upg-box asis">
-                  <span>PURWARUPA LOMBA (AS-IS)</span>
-                  <p>
-                    Peringatan status pasif &amp; alarm bising tanpa petunjuk
-                    arah gerakan koreksi.
-                  </p>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">terracortex-operator</span>
+                  <span class="upg-nim">NIM 362358302018</span>
                 </div>
-                <div class="upg-box tobe">
-                  <span>UPGRADE RISET TA (TO-BE)</span>
-                  <p>
-                    Saran gerakan <b>offline sub-50 ms</b> (12,14 ms, L-BFGS-B)
-                    + jarum hijau <b>Target Ghost Needle</b> &amp;
-                    <i>soft chime</i>.
-                  </p>
+                <h3 class="upg-name">Arifah Nur Basyiroh Machi</h3>
+                <div class="upg-role cyan">
+                  Panduan Visual Kabin Operator
                 </div>
-              </div>
-              <div class="upg-foot">
-                <span>Fokus: Panduan Visual Kabin Operator</span>
-                <button
-                  type="button"
-                  class="upg-demo-btn"
-                  data-qa-demo="cabin-operator"
-                >
-                  Demo 3D Q&amp;A ↗
-                </button>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Peringatan status pasif &amp; alarm bising tanpa petunjuk
+                      arah gerakan koreksi.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Saran gerakan <b>offline sub-50 ms</b> (12,14 ms,
+                      L-BFGS-B) + jarum hijau <b>Target Ghost Needle</b> &amp;
+                      <i>soft chime</i>.
+                    </p>
+                  </div>
+                </div>
               </div>
             </article>
 
             <!-- 4. AHMAD -->
             <article class="upg-card featured">
-              <div class="upg-member">
+              <div class="upg-photo-wrap">
                 <img
                   src="./assets/team/ahmad-putra.jpg"
                   alt="Ahmad Putra Firdaus"
                   loading="lazy"
                   decoding="async"
                 />
-                <div>
-                  <span class="upg-order gold">PAPARAN 04 · SLIDE 16–18</span>
-                  <h3>Ahmad Putra Firdaus</h3>
-                  <small
-                    >NIM 362358302028 ·
-                    <code>ai-engine &amp; langgraph-agent</code></small
+              </div>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo gold"
+                    >ai-engine &amp; langgraph-agent</span
                   >
+                  <span class="upg-nim">NIM 362358302028</span>
                 </div>
-              </div>
-              <div class="upg-diff">
-                <div class="upg-box asis">
-                  <span>PURWARUPA LOMBA (AS-IS)</span>
-                  <p>
-                    Perintah kerja satu arah tanpa verifikasi stok SAP &amp;
-                    rawan salah kirim saat batu keras.
-                  </p>
+                <h3 class="upg-name">Ahmad Putra Firdaus</h3>
+                <div class="upg-role gold">
+                  Otak Diagnosis &amp; Penjadwalan Armada
                 </div>
-                <div class="upg-box tobe">
-                  <span>UPGRADE RISET TA (TO-BE)</span>
-                  <p>
-                    Multi-agen <b>Neuro-Simbolik lokal</b> (Qwen3-4B) dengan
-                    auditor <b>Non-Leaking CSP</b> + <b>Reflexion</b> (0% salah
-                    kirim &amp; 0% pelanggaran).
-                  </p>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Perintah kerja satu arah tanpa verifikasi stok SAP &amp;
+                      rawan salah kirim saat batu keras.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Multi-agen <b>Neuro-Simbolik lokal</b> (Qwen3-4B) dengan
+                      auditor <b>Non-Leaking CSP</b> + <b>Reflexion</b> (0%
+                      salah kirim &amp; 0% pelanggaran).
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div class="upg-foot">
-                <span>Fokus: Otak Diagnosis &amp; Penjadwalan Armada</span>
-                <button
-                  type="button"
-                  class="upg-demo-btn"
-                  data-qa-demo="fleet-ops"
-                >
-                  Demo 3D Q&amp;A ↗
-                </button>
               </div>
             </article>
-          </div>
-
-          <div class="upg-transition-bar">
-            <div class="upg-advisors">
-              <span>DOSEN PEMBIMBING</span>
-              <b>Sepyan Purnama Kristanto, S.Kom., M.Kom.</b>
-              <i>·</i>
-              <b>Arif Fahmi, S.T., M.T.</b>
-            </div>
-            <div class="upg-ppt-cue">
-              <span>LANJUT KE PPT SLIDE 07</span>
-              <b>Paparan Teknis 1: Rezha (terracortex-iot) →</b>
-            </div>
           </div>
         </div>
       </section>
