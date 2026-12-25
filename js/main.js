@@ -21,6 +21,14 @@ import { buildTerraCortexSensors } from './sensors.js';
 import { createHybridGlbManager } from './glb-loader.js';
 import { SENSOR_CATALOG, SECTION_COMPONENTS, getSensorById } from './sensor-catalog.js';
 import { createComponentStudio } from './component-studio.js';
+import {
+  PROBLEM_ORDER,
+  PROBLEM_SCENARIOS,
+  evaluateProblemScenario,
+  renderProblemVisualizer,
+} from './problem-scenarios.js';
+import { buildProblemFx } from './problem-fx.js';
+import { createSlide3Stage } from './slide3-stage.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -94,6 +102,9 @@ const sensors = buildTerraCortexSensors(mats, {
 });
 scene.add(sensors.stage);
 scene.add(sensors.packets);
+
+const problemFx = buildProblemFx(mats, excavator.parts, sensors.anchors);
+scene.add(problemFx.root);
 
 const glbManager = createHybridGlbManager(scene, excavator.root);
 const componentStudio = createComponentStudio();
@@ -180,7 +191,6 @@ const ASM = {
   'BOOM IMU': 10.40,
   BUCKET: 13.30,
   'ESP32 EDGE': 16.05,
-  'ROCK ALERT': 4.15,
 };
 const DOCK_LABELS = {
   HERO: 'Hero',
@@ -188,7 +198,6 @@ const DOCK_LABELS = {
   'BOOM IMU': 'IMU',
   BUCKET: 'Bucket',
   'ESP32 EDGE': 'ESP32',
-  'ROCK ALERT': 'Alert',
 };
 const asmEls = {};
 const disEls = {};
@@ -208,6 +217,207 @@ explodeTab.type = 'button';
 explodeTab.textContent = 'Exploded';
 explodeTab.onclick = () => focusSensorAt(19.25);
 $('asm').append(explodeTab);
+
+/* ---------- Hero Mode State (Default: Pure Hardware Mode; Saved Q&A Upgrade Demo on demand) ---------- */
+let simMode = 'hardware'; // 'hardware' (default Slide 1) | 'problems' (saved Q&A Upgrade TA demo)
+let activeProblemId = null;
+let problemIsSolution = false;
+let problemSubCase = 'rock_healthy';
+let simClock = 0;
+let activeSimFx = null;
+let activeVizState = null;
+
+const problemTabEls = {};
+{
+  const ovBtn = document.createElement('button');
+  ovBtn.type = 'button';
+  ovBtn.dataset.problem = '';
+  ovBtn.textContent = 'Overview';
+  ovBtn.className = 'on';
+  ovBtn.onclick = () => selectProblem(null);
+  $('problemTabs').append(ovBtn);
+  problemTabEls[''] = ovBtn;
+
+  PROBLEM_ORDER.forEach(pid => {
+    const cfg = PROBLEM_SCENARIOS[pid];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.problem = pid;
+    b.innerHTML = `<span class="pt-dot" aria-hidden="true"></span>${cfg.tabLabel}`;
+    b.onclick = () => selectProblem(pid);
+    $('problemTabs').append(b);
+    problemTabEls[pid] = b;
+  });
+}
+
+function setDockMode(mode) {
+  simMode = mode === 'problems' ? 'problems' : 'hardware';
+  const isProb = simMode === 'problems';
+  $('dockShell').classList.toggle('mode-problems', isProb);
+  $('problemTabs').hidden = !isProb;
+  $('asm').hidden = isProb;
+  $('dockMeta').hidden = isProb;
+  $('rail').hidden = isProb;
+
+  [...$('dockModeSwitch').children].forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.dockMode === simMode);
+  });
+
+  for (const k in manual) delete manual[k];
+  manSec = null;
+
+  if (isProb) {
+    lockedOnSensor = false;
+    $('inspectorCard').classList.remove('show');
+    syncProblemCardUI();
+  } else {
+    activeProblemId = null;
+    $('problemCard').classList.remove('show');
+    document.body.classList.remove('problem-active', 'sim-solution', 'sim-problem');
+  }
+}
+
+function openQaUpgradeDemo(problemId) {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setDockMode('problems');
+  selectProblem(problemId || PROBLEM_ORDER[0], true);
+}
+
+function exitQaUpgradeDemo() {
+  setDockMode('hardware');
+  resumeTour(ASM.HERO);
+}
+
+function syncProblemCardUI() {
+  for (const key in problemTabEls) {
+    const el = problemTabEls[key];
+    const isOn = (key === '' && !activeProblemId) || key === activeProblemId;
+    el.classList.toggle('on', isOn);
+    el.classList.toggle('is-sol', isOn && problemIsSolution);
+  }
+
+  const card = $('problemCard');
+  const isProbActive = simMode === 'problems' && !!activeProblemId;
+  document.body.classList.toggle('problem-active', isProbActive);
+  document.body.classList.toggle('sim-solution', isProbActive && problemIsSolution);
+  document.body.classList.toggle('sim-problem', isProbActive && !problemIsSolution);
+
+  if (!isProbActive) {
+    card.classList.remove('show', 'is-solution');
+    return;
+  }
+
+  const cfg = PROBLEM_SCENARIOS[activeProblemId];
+  const block = problemIsSolution ? cfg.solution : cfg.problem;
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  const prevCfg = PROBLEM_SCENARIOS[PROBLEM_ORDER[(idx - 1 + PROBLEM_ORDER.length) % PROBLEM_ORDER.length]];
+  const nextCfg = PROBLEM_SCENARIOS[PROBLEM_ORDER[(idx + 1) % PROBLEM_ORDER.length]];
+
+  card.classList.add('show');
+  card.classList.toggle('is-solution', problemIsSolution);
+
+  $('pcKicker').textContent = cfg.kicker;
+  $('pcOwner').textContent = cfg.owner;
+  $('pcTitle').textContent = cfg.title;
+
+  let summaryText = block.summary;
+  if (activeProblemId === 'fleet-ops' && problemSubCase === 'pump_fault') {
+    summaryText = problemIsSolution
+      ? 'Anomali pompa asli (α_t = 2,45) terdeteksi 1D-Conv AE. Agen Qwen3-4B yang diaudit Non-Leaking CSP Verifier + Reflexion Loop otomatis mengganti part kosong ke OEM Substitute SAP dan menjadwalkan Mobile Rig dalam batas RUL (0% pelanggaran).'
+      : 'Saat pompa benar-benar rusak (α_t = 2,45), agen LLM satu arah tanpa pemeriksa aturan logika sering memilih suku cadang berstok nol di SAP atau menjadwalkan servis melewati sisa umur pakai komponen (49,6% melanggar aturan).';
+  }
+  $('pcSummary').textContent = summaryText;
+
+  // Toggle Problem vs Solution buttons
+  [...$('pcStateToggle').children].forEach(btn => {
+    const isThis = (btn.dataset.state === 'solution') === problemIsSolution;
+    btn.classList.toggle('on', isThis);
+    btn.classList.toggle('is-problem', btn.dataset.state === 'problem');
+    btn.classList.toggle('is-solution', btn.dataset.state === 'solution');
+    btn.setAttribute('aria-selected', isThis ? 'true' : 'false');
+  });
+
+  // Optional M4 sub-case bar (Batu Keras Sehat vs Pompa Rusak Asli)
+  const subBar = $('pcSubCaseBar');
+  subBar.hidden = !cfg.hasSubCases;
+  if (cfg.hasSubCases) {
+    subBar.querySelectorAll('button[data-sub]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.sub === problemSubCase);
+    });
+  }
+
+  // 3 KPI metrics
+  const mIds = [
+    ['pcM1Label', 'pcM1Val'],
+    ['pcM2Label', 'pcM2Val'],
+    ['pcM3Label', 'pcM3Val'],
+  ];
+  block.metrics.forEach((m, i) => {
+    $(mIds[i][0]).textContent = m.label;
+    const valEl = $(mIds[i][1]);
+    valEl.textContent = m.value;
+    valEl.className = `tone-${m.tone}`;
+  });
+
+  $('pcPrevBtn').textContent = `← ${prevCfg.num} ${prevCfg.shortName}`;
+  $('pcNextBtn').textContent = `${nextCfg.num} ${nextCfg.shortName} →`;
+}
+
+function selectProblem(id, resetToProblem = true) {
+  if (simMode !== 'problems') setDockMode('problems');
+  activeProblemId = id && id in PROBLEM_SCENARIOS ? id : null;
+  if (resetToProblem) {
+    problemIsSolution = false;
+    if (activeProblemId === 'fleet-ops') problemSubCase = 'rock_healthy';
+  }
+  orbitX *= 0.12;
+  orbitY *= 0.12;
+  playing = true;
+  updatePlayIcon();
+  syncProblemCardUI();
+}
+
+function cycleNextProblem() {
+  if (!activeProblemId) {
+    selectProblem(PROBLEM_ORDER[0], true);
+    return;
+  }
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  selectProblem(PROBLEM_ORDER[(idx + 1) % PROBLEM_ORDER.length], true);
+}
+
+function cyclePrevProblem() {
+  if (!activeProblemId) {
+    selectProblem(PROBLEM_ORDER[PROBLEM_ORDER.length - 1], true);
+    return;
+  }
+  const idx = PROBLEM_ORDER.indexOf(activeProblemId);
+  selectProblem(PROBLEM_ORDER[(idx - 1 + PROBLEM_ORDER.length) % PROBLEM_ORDER.length], true);
+}
+
+$('dockModeSwitch').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-dock-mode]');
+  if (!btn) return;
+  setDockMode(btn.dataset.dockMode);
+});
+
+$('pcStateToggle').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-state]');
+  if (!btn) return;
+  problemIsSolution = btn.dataset.state === 'solution';
+  syncProblemCardUI();
+});
+
+$('pcSubCaseBar').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-sub]');
+  if (!btn) return;
+  problemSubCase = btn.dataset.sub;
+  syncProblemCardUI();
+});
+
+$('pcCloseBtn').onclick = () => selectProblem(null);
+$('pcPrevBtn').onclick = () => cyclePrevProblem();
+$('pcNextBtn').onclick = () => cycleNextProblem();
 
 const manual = {};
 let manSec = null;
@@ -251,11 +461,44 @@ hudToggle.addEventListener('change', () => {
   }
 });
 
+const SLIDE_IDS = [
+  'heroSection',
+  'achievementSection',
+  'problem3dSection',
+  'goalSection',
+  'archSection',
+  'upgradeSection',
+];
+let currentSlideIdx = 0;
+
 const topnav = $('topnav');
 const navSectionLinks = [...document.querySelectorAll('.nav-link[data-nav]')];
 const setActiveNav = id => {
-  navSectionLinks.forEach(link => link.classList.toggle('on', link.dataset.nav === id));
+  const mapped = id === 'teamSection' ? 'sensorsSection' : id;
+  navSectionLinks.forEach(link => link.classList.toggle('on', link.dataset.nav === mapped));
+  const sIdx = SLIDE_IDS.indexOf(id);
+  if (sIdx >= 0) {
+    currentSlideIdx = sIdx;
+    if ($('slideCounter')) $('slideCounter').textContent = `0${sIdx + 1} / 06`;
+  } else if ($('slideCounter')) {
+    $('slideCounter').textContent = 'LAMPIRAN';
+  }
 };
+
+function goToSlide(idx) {
+  const targetIdx = clamp(idx, 0, SLIDE_IDS.length - 1);
+  currentSlideIdx = targetIdx;
+  const targetId = SLIDE_IDS[targetIdx];
+  setActiveNav(targetId);
+  if (targetId === 'heroSection') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    $(targetId)?.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+$('prevSlideBtn')?.addEventListener('click', () => goToSlide(currentSlideIdx - 1));
+$('nextSlideBtn')?.addEventListener('click', () => goToSlide(currentSlideIdx + 1));
 
 navSectionLinks.forEach(link => {
   link.addEventListener('click', e => {
@@ -280,13 +523,136 @@ if ('IntersectionObserver' in window) {
       const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
       if (visible[0]) setActiveNav(visible[0].target.id);
     },
-    { threshold: [0.2, 0.5], rootMargin: '-15% 0px -45% 0px' },
+    { threshold: [0.2, 0.45], rootMargin: '-15% 0px -45% 0px' },
   );
-  ['heroSection', 'sensorsSection', 'teamSection'].forEach(id => {
+  [...SLIDE_IDS, 'sensorsSection', 'teamSection'].forEach(id => {
     const el = $(id);
     if (el) secObs.observe(el);
   });
 }
+
+/* ---------- Slide 2 Lightbox, Slide 3 Dual-Excavator 3D Stage, Slide 4 & 5 Spotlights ---------- */
+const photoLightbox = $('photoLightbox');
+if (photoLightbox) {
+  const openLb = card => {
+    $('lbImg').src = card.dataset.lightbox;
+    $('lbImg').alt = card.dataset.caption || '';
+    $('lbCaption').textContent = card.dataset.caption || '';
+    photoLightbox.showModal();
+  };
+  document.querySelectorAll('[data-lightbox]').forEach(card => {
+    card.addEventListener('click', () => openLb(card));
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openLb(card);
+      }
+    });
+  });
+  $('lbCloseBtn')?.addEventListener('click', () => photoLightbox.close());
+}
+
+const slide3Stage = createSlide3Stage($('slide3Canvas'));
+let slide3Visible = false;
+if ('IntersectionObserver' in window && $('problem3dSection')) {
+  new IntersectionObserver(
+    entries => {
+      slide3Visible = entries[0]?.isIntersecting ?? false;
+      slide3Stage.setVisible(slide3Visible);
+    },
+    { rootMargin: '120px 0px', threshold: 0.02 },
+  ).observe($('problem3dSection'));
+}
+
+const HOUR_PRESETS = {
+  250: {
+    fatA: 9, lblA: '9% · SANGAT RINGAN',
+    fatB: 38, lblB: '38% · BEBAN BERAT',
+    note: 'Baru 250 jam: Unit B di batu keras sudah 4× lebih lelah dibanding Unit A!',
+  },
+  500: {
+    fatA: 18, lblA: '18% · RINGAN',
+    fatB: 74, lblB: '74% · KRITIS',
+    note: 'Di 500 jam: Unit A masih segar (over-maintenance), Unit B sudah kritis!',
+  },
+  1000: {
+    fatA: 36, lblA: '36% · NORMAL',
+    fatB: 100, lblB: '100% · RISIKO BREAKDOWN',
+    note: 'Di 1.000 jam: Unit B melewati batas fatigue jauh sebelum jadwal servis besar!',
+  },
+  2000: {
+    fatA: 68, lblA: '68% · LAYAK SERVIS',
+    fatB: 100, lblB: '100% · OVERDUE BERAT',
+    note: 'Jadwal kaku 2.000 jam menyamakan dua unit dengan tingkat kerusakan kontras!',
+  },
+};
+
+function setSlide3Hours(h) {
+  const cfg = HOUR_PRESETS[h] || HOUR_PRESETS[500];
+  const fmtH = h >= 1000 ? `${(h / 1000).toFixed(0)}.000 JAM` : `${h} JAM`;
+  slide3Stage.setHours(h);
+  document.querySelectorAll('[data-s3-hours]').forEach(el => { el.textContent = fmtH; });
+  if ($('s3VsHours')) $('s3VsHours').textContent = `${fmtH} = ${fmtH}`;
+  if ($('s3FatigueAVal')) $('s3FatigueAVal').textContent = cfg.lblA;
+  if ($('s3FatigueABar')) $('s3FatigueABar').style.width = `${cfg.fatA}%`;
+  if ($('s3FatigueBVal')) $('s3FatigueBVal').textContent = cfg.lblB;
+  if ($('s3FatigueBBar')) $('s3FatigueBBar').style.width = `${cfg.fatB}%`;
+  if ($('s3ScheduleNote')) $('s3ScheduleNote').textContent = cfg.note;
+  $('s3HourBtns')?.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.hours) === h));
+}
+
+$('s3HourBtns')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-hours]');
+  if (btn) setSlide3Hours(Number(btn.dataset.hours));
+});
+
+$('s3Tabs')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-s3-tab]');
+  if (!btn) return;
+  const tab = btn.dataset.s3Tab;
+  slide3Stage.setTab(tab);
+  $('s3Tabs').querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $('s3ParadoxHud').hidden = tab !== 'paradox';
+  $('s3FragHud').hidden = tab !== 'fragmented';
+  $('s3Caption').innerHTML =
+    tab === 'paradox'
+      ? 'Perawatan ekskavator umumnya masih memakai jadwal kaku berbasis <b>jam operasional</b> (250 / 500 / 1.000 / 2.000 jam). Padahal dua unit dengan jam kerja sama persis mengalami tingkat kelelahan mesin yang jauh berbeda antara menggali <b>tanah lunak</b> dan menghantam <b>batuan keras</b>.'
+      : 'Alat berat modern sudah memiliki banyak sensor bawaan seperti <b>Komatsu Komtrax Plus</b> dan <b>Hitachi ConSite Mine</b>, tetapi datanya masih terpecah sebagai angka pemantauan pasif—belum disatukan menjadi konteks stres (<b>CMSI</b>) bagi <b>operator, manajer armada, dan tim pemeliharaan</b>.';
+});
+
+$('s3UnifiedToggle')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-unified]');
+  if (!btn) return;
+  const isUni = btn.dataset.unified === 'true';
+  slide3Stage.setUnified(isUni);
+  $('s3FragHud').classList.toggle('is-unified', isUni);
+  $('s3UnifiedToggle').querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.classList.toggle('on', on);
+    b.classList.toggle('is-problem', b.dataset.unified === 'false');
+    b.classList.toggle('is-solution', b.dataset.unified === 'true');
+  });
+  $('s3StakeStack')?.querySelectorAll('p[data-passive]').forEach(p => {
+    p.textContent = isUni ? p.dataset.unified : p.dataset.passive;
+  });
+});
+
+// Slide 4 & Slide 5 interactive spotlight click
+$('goalUsers')?.addEventListener('click', e => {
+  const card = e.target.closest('.goal-user-card');
+  if (!card) return;
+  $('goalUsers').querySelectorAll('.goal-user-card').forEach(c => c.classList.toggle('on', c === card));
+});
+
+$('archFlow')?.addEventListener('click', e => {
+  const stage = e.target.closest('.arch-stage');
+  if (!stage) return;
+  $('archFlow').querySelectorAll('.arch-stage').forEach(s => s.classList.toggle('on', s === stage));
+});
 
 function cycleNextSensor() {
   const sec = lastSec || SECT[0];
@@ -294,16 +660,22 @@ function cycleNextSensor() {
   else if (sec.b === 'HYDRAULIC') focusSensorAt(ASM['BOOM IMU']);
   else if (sec.b === 'BOOM IMU') focusSensorAt(ASM.BUCKET);
   else if (sec.b === 'BUCKET') focusSensorAt(ASM['ESP32 EDGE']);
-  else if (sec.b === 'ESP32 EDGE') focusSensorAt(ASM['ROCK ALERT']);
   else focusSensorAt(ASM.HYDRAULIC);
 }
 
-$('heroCta').onclick = () => cycleNextSensor();
+$('heroCta').onclick = () => {
+  if (simMode === 'problems') {
+    cycleNextProblem();
+  } else {
+    cycleNextSensor();
+  }
+};
 $('heroExplodeCta').onclick = () => {
-  const isExpl = flag('EXPLODED') || (lastSec && lastSec.det);
+  const isExpl = simMode === 'hardware' && (flag('EXPLODED') || (lastSec && lastSec.det));
   if (isExpl) {
     resumeTour(ASM.HERO);
   } else {
+    setDockMode('hardware');
     focusSensorAt(19.25);
   }
 };
@@ -665,6 +1037,7 @@ const seekTo = t => {
 
 /* Lock camera & view squarely on a clicked sensor (no drifting away!) */
 const focusSensorAt = t => {
+  if (simMode !== 'hardware') setDockMode('hardware');
   playT = clamp(t, 0, DUR - 0.001);
   lockedOnSensor = true;
   playing = false;
@@ -683,6 +1056,11 @@ const resumeTour = (startT = null) => {
 };
 
 $('play').onclick = () => {
+  if (simMode === 'problems') {
+    playing = !playing;
+    updatePlayIcon();
+    return;
+  }
   if (lockedOnSensor) {
     resumeTour();
     return;
@@ -781,20 +1159,48 @@ rail.addEventListener('keydown', e => {
 });
 
 addEventListener('keydown', e => {
-  if ($('glbDialog').open) return;
+  if ($('glbDialog').open || $('photoLightbox')?.open) return;
   if (activeDetailId) {
     if (e.key === 'Escape') closeSensorDetail();
     return;
   }
-  if (e.code === 'Space') {
+  if (e.key === 'PageDown' || (e.altKey && e.key === 'ArrowDown')) {
+    e.preventDefault();
+    goToSlide(currentSlideIdx + 1);
+    return;
+  }
+  if (e.key === 'PageUp' || (e.altKey && e.key === 'ArrowUp')) {
+    e.preventDefault();
+    goToSlide(currentSlideIdx - 1);
+    return;
+  }
+  if (e.code === 'Space' && heroVisible) {
     e.preventDefault();
     $('play').click();
+  } else if (simMode === 'problems' && e.key === '1') {
+    selectProblem(PROBLEM_ORDER[0]);
+  } else if (simMode === 'problems' && e.key === '2') {
+    selectProblem(PROBLEM_ORDER[1]);
+  } else if (simMode === 'problems' && e.key === '3') {
+    selectProblem(PROBLEM_ORDER[2]);
+  } else if (simMode === 'problems' && e.key === '4') {
+    selectProblem(PROBLEM_ORDER[3]);
+  } else if (simMode === 'problems' && (e.key === '0' || e.key === 'Escape')) {
+    exitQaUpgradeDemo();
+  } else if ((e.key === 't' || e.key === 'T') && simMode === 'problems' && activeProblemId) {
+    problemIsSolution = !problemIsSolution;
+    syncProblemCardUI();
   } else if (e.key === 'h' || e.key === 'H') {
     hudToggle.checked = !hudToggle.checked;
     hudToggle.dispatchEvent(new Event('change'));
   } else if (e.key === 'e' || e.key === 'E') {
-    manual.EXPLODED = !flag('EXPLODED');
-    manSec = lastSec;
+    if (simMode === 'problems') {
+      exitQaUpgradeDemo();
+      focusSensorAt(19.25);
+    } else {
+      manual.EXPLODED = !flag('EXPLODED');
+      manSec = lastSec;
+    }
   }
 });
 
@@ -914,63 +1320,103 @@ const setTxt = (el, v) => {
 let telemetrySnap = { bar: 160, cav: 28, vib: 0.6, temp: 64, rpm: 1320, bkt: 48, cmsi: 32, strata: 'SOFT_SOIL' };
 
 function apply(t, wall) {
-  for (const k in TR) S[k] = sample(TR[k], t);
-  const sec = secAt(t);
-  if (sec !== lastSec) {
-    lastSec = sec;
-    if (manSec && manSec !== sec) {
-      for (const k in manual) delete manual[k];
-      manSec = null;
+  let goalTx;
+  let goalTy;
+  let goalTz;
+  let goalAz;
+  let goalEl;
+  let goalDist;
+
+  if (simMode === 'problems') {
+    const pState = evaluateProblemScenario(activeProblemId, problemIsSolution, problemSubCase, simClock);
+    Object.assign(S, pState.S);
+    telemetrySnap = pState.telemetry;
+    activeSimFx = pState.simFx;
+    activeVizState = pState.vizState;
+
+    const isAnom = !!telemetrySnap.isAnom;
+    reactiveGlow.intensity = 0.28 + (S.rock || 0) * 1.9 + (isAnom ? 0.65 : 0);
+    if (problemIsSolution && activeProblemId) {
+      reactiveGlow.color.setHex(0x10b981);
+    } else {
+      reactiveGlow.color.setHex(isAnom ? 0xff4757 : S.rock > 0.4 ? 0xff6b2c : 0xf4b41a);
     }
+
+    excavator.update(S, simClock, 0);
+    glbManager.update(S);
+    const showLegacyPackets = activeProblemId !== 'edge-iot' && activeProblemId !== 'data-pipeline';
+    sensors.update(S, simClock, telemetrySnap, showLegacyPackets, activeSimFx);
+
+    goalAz = pState.cam.az;
+    goalEl = pState.cam.el;
+    goalDist = pState.cam.dist;
+    goalTx = pState.cam.tx;
+    goalTy = pState.cam.ty;
+    goalTz = pState.cam.tz;
+  } else {
+    activeSimFx = null;
+    activeVizState = null;
+    for (const k in TR) S[k] = sample(TR[k], t);
+    S.pumpCavJitter = 0;
+    S.pumpHealth = null;
+    S.beaconMode = null;
+
+    const sec = secAt(t);
+    if (sec !== lastSec) {
+      lastSec = sec;
+      if (manSec && manSec !== sec) {
+        for (const k in manual) delete manual[k];
+        manSec = null;
+      }
+    }
+
+    if ('EXPLODED' in manual) {
+      S.expl = manual.EXPLODED ? 1 : sec.det ? 0 : S.expl;
+      if (manual.EXPLODED) {
+        S.hood = 1;
+        S.pump = 1;
+        S.edgeIso = 1;
+      }
+    }
+
+    telemetrySnap = {
+      bar: pressureBar(t),
+      cav: cavitationHz(t),
+      vib: vibrationG(t),
+      temp: oilTempC(t),
+      rpm: engineRpm(t),
+      bkt: bucketAngleDeg(t),
+      cmsi: cmsiScore(t),
+      strata: soilStrataLabel(t),
+    };
+
+    reactiveGlow.intensity = 0.25 + S.rock * 2.2;
+    reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
+
+    const animT = lockedOnSensor ? wall : t;
+    const trackPhase = animT * 0.04 * S.trackV;
+    excavator.update(S, animT, trackPhase);
+    glbManager.update(S);
+    sensors.update(S, animT, telemetrySnap, flag('DATA FLOW'), null);
+
+    const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
+    const proMode = document.body.classList.contains('pro-hud');
+    goalTx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
+    goalTy = S.ty;
+    goalTz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
+    goalAz = S.az + turn;
+    goalEl = S.el;
+    goalDist = S.dist;
   }
 
-  if ('EXPLODED' in manual) {
-    S.expl = manual.EXPLODED ? 1 : sec.det ? 0 : S.expl;
-    if (manual.EXPLODED) {
-      S.hood = 1;
-      S.pump = 1;
-      S.edgeIso = 1;
-    }
-  }
-
-  telemetrySnap = {
-    bar: pressureBar(t),
-    cav: cavitationHz(t),
-    vib: vibrationG(t),
-    temp: oilTempC(t),
-    rpm: engineRpm(t),
-    bkt: bucketAngleDeg(t),
-    cmsi: cmsiScore(t),
-    strata: soilStrataLabel(t),
-  };
-
-  // Reactive studio under-glow intensifies softly during rock anomaly
-  reactiveGlow.intensity = 0.25 + S.rock * 2.2;
-  reactiveGlow.color.setHex(S.rock > 0.5 ? 0xff4757 : 0xf4b41a);
-
-  // Keep pump, fan, vibration arrows, LEDs & data particles smoothly alive even while camera is locked on a sensor!
-  const animT = lockedOnSensor ? wall : t;
-  const trackPhase = animT * 0.04 * S.trackV;
-  excavator.update(S, animT, trackPhase);
-  glbManager.update(S);
-  sensors.update(S, animT, telemetrySnap, flag('DATA FLOW'));
-
-  // Camera spherical orbit with direct silky damping (glides directly to any clicked sensor without passing through intermediate views!)
+  // Camera spherical orbit with direct silky damping
   orbitXs += (orbitX - orbitXs) * 0.12;
   orbitYs += (orbitY - orbitYs) * 0.12;
-  const turn = 'TURNTABLE' in manual ? (manual.TURNTABLE ? wall * 0.42 : 0) : S.turn;
-  const proMode = document.body.classList.contains('pro-hud');
-  const goalTx = proMode && sec.b === 'HERO' ? 0.1 : S.tx;
-  const goalTz = proMode && sec.b === 'HERO' ? 0.42 : S.tz;
-  const goalAz = S.az + turn;
-  const goalEl = S.el;
-  const goalDist = S.dist;
 
   if (!camSmooth.init || scrub) {
-    Object.assign(camSmooth, { az: goalAz, el: goalEl, dist: goalDist, tx: goalTx, ty: S.ty, tz: goalTz, init: true });
+    Object.assign(camSmooth, { az: goalAz, el: goalEl, dist: goalDist, tx: goalTx, ty: goalTy, tz: goalTz, init: true });
   } else {
-    const k = lockedOnSensor ? 0.11 : 0.18;
-    // Shortest-angle wrap for azimuth glide
+    const k = simMode === 'problems' ? 0.10 : lockedOnSensor ? 0.11 : 0.18;
     let dAz = goalAz - camSmooth.az;
     while (dAz > Math.PI) dAz -= Math.PI * 2;
     while (dAz < -Math.PI) dAz += Math.PI * 2;
@@ -978,7 +1424,7 @@ function apply(t, wall) {
     camSmooth.el += (goalEl - camSmooth.el) * k;
     camSmooth.dist += (goalDist - camSmooth.dist) * k;
     camSmooth.tx += (goalTx - camSmooth.tx) * k;
-    camSmooth.ty += (S.ty - camSmooth.ty) * k;
+    camSmooth.ty += (goalTy - camSmooth.ty) * k;
     camSmooth.tz += (goalTz - camSmooth.tz) * k;
   }
 
@@ -994,18 +1440,32 @@ function apply(t, wall) {
     tg.z + Math.cos(az) * Math.cos(el) * d,
   );
   camera.lookAt(tg);
+  problemFx.update(
+    simMode === 'problems' ? activeProblemId : null,
+    problemIsSolution,
+    problemSubCase,
+    simMode === 'problems' ? simClock : t,
+    S,
+    activeVizState,
+    camera,
+  );
 }
 
 function hud(t) {
   const sec = lastSec || SECT[0];
   const tm = telemetrySnap;
-  const isAnom = tm.bar > 285 || tm.cmsi >= 82;
-  const det = !!sec.det || flag('EXPLODED');
+  const isAnom = tm.isAnom !== undefined ? tm.isAnom : tm.bar > 285 || tm.cmsi >= 82;
+  const det = simMode === 'hardware' && (!!sec.det || flag('EXPLODED'));
   const proMode = document.body.classList.contains('pro-hud');
 
-  // Left Hero Copy stays fixed as TERRACORTEX; only CTA action text adapts cleanly
-  setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
-  setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
+  // Left Hero CTA adapts cleanly to active mode
+  if (simMode === 'problems') {
+    setTxt($('heroCta'), activeProblemId ? 'Masalah Berikutnya →' : 'Simulasi 4 Masalah →');
+    setTxt($('heroExplodeCta'), 'Explode Rig');
+  } else {
+    setTxt($('heroCta'), lockedOnSensor || sec.ins ? 'Next Sensor →' : 'Inspect Sensors');
+    setTxt($('heroExplodeCta'), det ? 'Reassemble Rig' : 'Explode Rig');
+  }
 
   // Micro telemetry strip
   setTxt($('microCmsi'), `${tm.cmsi} / 100`);
@@ -1014,79 +1474,95 @@ function hud(t) {
   setTxt($('microStrata'), tm.strata);
   $('microStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
 
-  // Contextual Right-Side Glass Inspector Card (Ringkas + Component Chips + Lihat Detail ->)
+  // Contextual Right-Side Cards (Problem Simulation Card in 'problems' mode vs Sensor Inspector in 'hardware' mode)
   const insCard = $('inspectorCard');
-  if (sec.ins && !proMode) {
-    insCard.classList.add('show');
-    setTxt($('insKicker'), sec.ins.kicker);
-    $('insLockPill').classList.toggle('on', lockedOnSensor);
-    setTxt($('insTitle'), sec.ins.title);
-    setTxt($('insSummary'), sec.ins.func);
-    setTxt($('insM1Label'), sec.ins.m1);
-    setTxt($('insM2Label'), sec.ins.m2);
-    setTxt($('insM3Label'), sec.ins.m3);
-
-    // Render clickable component chips for this section (only when section changes)
-    const secKey = sec.b || 'ALL';
-    if (insCard.dataset.secKey !== secKey) {
-      insCard.dataset.secKey = secKey;
-      const compIds = SECTION_COMPONENTS[secKey] || ['ps-array'];
-      const wrap = $('insCompChips');
-      wrap.innerHTML = '';
-      compIds.forEach(cid => {
-        const item = getSensorById(cid);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = item.shortName;
-        btn.onclick = () => openSensorDetail(item.id);
-        wrap.append(btn);
-      });
-    }
-
-    // Populate contextual live metric values per active module
-    if (sec.b === 'HYDRAULIC') {
-      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
-      setTxt($('insM2Val'), `${tm.temp.toFixed(1)} °C`);
-      setTxt($('insM3Val'), '0.8514');
-    } else if (sec.b === 'BOOM IMU') {
-      setTxt($('insM1Val'), `${tm.vib.toFixed(2)} G`);
-      setTxt($('insM2Val'), fmtDeg(S.boom * 57.3));
-      setTxt($('insM3Val'), '35 HZ');
-    } else if (sec.b === 'BUCKET') {
-      setTxt($('insM1Val'), tm.strata);
-      setTxt($('insM2Val'), `${tm.bkt}°`);
-      setTxt($('insM3Val'), '99.45%');
-    } else if (sec.b === 'ESP32 EDGE') {
-      setTxt($('insM1Val'), '0.78 MS');
-      setTxt($('insM2Val'), `${tm.rpm}`);
-      setTxt($('insM3Val'), 'MQTT LIVE');
-    } else if (sec.det) {
-      setTxt($('insM1Val'), '6 NODES');
-      setTxt($('insM2Val'), '2 ONNX');
-      setTxt($('insM3Val'), 'EXPLODED');
-    } else {
-      setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
-      setTxt($('insM2Val'), `${tm.cav} HZ`);
-      setTxt($('insM3Val'), `${tm.cmsi} / 100`);
-    }
-    renderWaveform($('miniChart'), t);
-  } else {
+  const probCard = $('problemCard');
+  if (simMode === 'problems') {
     insCard.classList.remove('show');
-  }
+    if (activeProblemId && !proMode) {
+      probCard.classList.add('show');
+      renderProblemVisualizer($('problemViz'), activeProblemId, problemIsSolution, problemSubCase, activeVizState, simClock);
+    } else {
+      probCard.classList.remove('show');
+    }
 
-  // Bottom dock progress & log line
-  const pct = (t / DUR) * 100;
-  $('fill').style.width = `${pct}%`;
-  $('knob').style.left = `${pct}%`;
-  $('rail').setAttribute('aria-valuenow', String(Math.floor(t)));
-  setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
-  setTxt($('msg'), sec.log);
+    const cfg = activeProblemId ? PROBLEM_SCENARIOS[activeProblemId] : null;
+    const block = cfg ? (problemIsSolution ? cfg.solution : cfg.problem) : null;
+    setTxt(
+      $('msg'),
+      block ? block.log : 'KEYS 1–4: FILTER MASALAH · T: MASALAH/SOLUSI · DRAG TO ORBIT',
+    );
+  } else {
+    probCard.classList.remove('show');
+    if (sec.ins && !proMode) {
+      insCard.classList.add('show');
+      setTxt($('insKicker'), sec.ins.kicker);
+      $('insLockPill').classList.toggle('on', lockedOnSensor);
+      setTxt($('insTitle'), sec.ins.title);
+      setTxt($('insSummary'), sec.ins.func);
+      setTxt($('insM1Label'), sec.ins.m1);
+      setTxt($('insM2Label'), sec.ins.m2);
+      setTxt($('insM3Label'), sec.ins.m3);
 
-  // Active states on bottom dock tabs
-  for (const k in asmEls) {
-    asmEls[k].classList.toggle('on', !det && sec.b === k);
+      const secKey = sec.b || 'ALL';
+      if (insCard.dataset.secKey !== secKey) {
+        insCard.dataset.secKey = secKey;
+        const compIds = SECTION_COMPONENTS[secKey] || ['ps-array'];
+        const wrap = $('insCompChips');
+        wrap.innerHTML = '';
+        compIds.forEach(cid => {
+          const item = getSensorById(cid);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = item.shortName;
+          btn.onclick = () => openSensorDetail(item.id);
+          wrap.append(btn);
+        });
+      }
+
+      if (sec.b === 'HYDRAULIC') {
+        setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+        setTxt($('insM2Val'), `${tm.temp.toFixed(1)} °C`);
+        setTxt($('insM3Val'), '0.8514');
+      } else if (sec.b === 'BOOM IMU') {
+        setTxt($('insM1Val'), `${tm.vib.toFixed(2)} G`);
+        setTxt($('insM2Val'), fmtDeg(S.boom * 57.3));
+        setTxt($('insM3Val'), '35 HZ');
+      } else if (sec.b === 'BUCKET') {
+        setTxt($('insM1Val'), tm.strata);
+        setTxt($('insM2Val'), `${tm.bkt}°`);
+        setTxt($('insM3Val'), '99.45%');
+      } else if (sec.b === 'ESP32 EDGE') {
+        setTxt($('insM1Val'), '0.78 MS');
+        setTxt($('insM2Val'), `${tm.rpm}`);
+        setTxt($('insM3Val'), 'MQTT LIVE');
+      } else if (sec.det) {
+        setTxt($('insM1Val'), '6 NODES');
+        setTxt($('insM2Val'), '2 ONNX');
+        setTxt($('insM3Val'), 'EXPLODED');
+      } else {
+        setTxt($('insM1Val'), `${Math.round(tm.bar)} BAR`);
+        setTxt($('insM2Val'), `${tm.cav} HZ`);
+        setTxt($('insM3Val'), `${tm.cmsi} / 100`);
+      }
+      renderWaveform($('miniChart'), t);
+    } else {
+      insCard.classList.remove('show');
+    }
+
+    // Bottom dock progress & log line (Hardware mode)
+    const pct = (t / DUR) * 100;
+    $('fill').style.width = `${pct}%`;
+    $('knob').style.left = `${pct}%`;
+    $('rail').setAttribute('aria-valuenow', String(Math.floor(t)));
+    setTxt($('tc'), `00:${String(Math.floor(t)).padStart(2, '0')} / 00:25`);
+    setTxt($('msg'), sec.log);
+
+    for (const k in asmEls) {
+      asmEls[k].classList.toggle('on', !det && sec.b === k);
+    }
+    explodeTab.classList.toggle('on', det);
   }
-  explodeTab.classList.toggle('on', det);
 
   // Pro HUD Drawers (updated cleanly when visible)
   if (proMode) {
@@ -1107,14 +1583,20 @@ function hud(t) {
     setTxt($('cavVal'), String(tm.cav));
     setTxt($('aeState'), isAnom ? '1D-CONV AE ANOMALY' : '1D-CONV AE NOMINAL');
     $('aeState').style.color = isAnom ? 'var(--danger)' : 'var(--emerald)';
-    renderWaveform($('chart'), t);
+    renderWaveform($('chart'), simMode === 'problems' ? simClock % DUR : t);
 
     setTxt($('oilVal'), `${tm.temp.toFixed(1)} °C`);
     setTxt($('rpmVal'), `${tm.rpm} RPM`);
     setTxt($('vibVal'), `${tm.vib.toFixed(2)} G`);
-    const alpha = isAnom ? (1.85 + 0.62 * Math.sin(t * 4.5)).toFixed(2) : (0.24 + 0.14 * S.stress).toFixed(2);
+    const alpha =
+      tm.alpha !== undefined
+        ? Number(tm.alpha).toFixed(2)
+        : isAnom
+          ? (1.85 + 0.62 * Math.sin(t * 4.5)).toFixed(2)
+          : (0.24 + 0.14 * S.stress).toFixed(2);
     setTxt($('alphaVal'), alpha);
-    setTxt($('rt'), `00:00:${String(Math.floor(t)).padStart(2, '0')}`);
+    const rtSec = Math.floor(simMode === 'problems' ? simClock % 60 : t);
+    setTxt($('rt'), `00:00:${String(rtSec).padStart(2, '0')}`);
 
     setTxt($('ddStrata'), tm.strata);
     $('ddStrata').style.color = tm.strata === 'HARD_ROCK' ? 'var(--amber)' : 'var(--cyan)';
@@ -1147,11 +1629,17 @@ function hud(t) {
       setTxt(row.s, vals[i].txt);
     });
     const stg = $('sentag');
-    setTxt(stg, det ? 'EXPLODED' : isAnom ? 'OVERLOAD' : sec.tag);
+    setTxt(stg, det ? 'EXPLODED' : isAnom ? 'OVERLOAD' : simMode === 'problems' ? 'NOMINAL' : sec.tag);
     stg.className = `ctag${isAnom ? ' crit' : sec.hot || det ? ' hot' : ''}`;
 
     subEls.forEach((s, i) => {
-      const active = sec.subIdx === i || (isAnom && i === 4) || (t >= 21.2 && i === 5);
+      const active =
+        simMode === 'problems'
+          ? (activeProblemId === 'edge-iot' && i === 0) ||
+            (activeProblemId === 'data-pipeline' && i === 3) ||
+            (activeProblemId === 'cabin-operator' && i === 2) ||
+            (activeProblemId === 'fleet-ops' && (i === 4 || i === 5))
+          : sec.subIdx === i || (isAnom && i === 4) || (t >= 21.2 && i === 5);
       s.d.classList.toggle('on', active);
       let txt = SUBS[i][2];
       if (det) txt = 'EXPLODED';
@@ -1166,10 +1654,23 @@ function hud(t) {
   }
 
   // Project 3D sensor anchors to crisp SVG leader lines & floating callouts
-  const want = flag('LABELS') ? LABELS[sec.lab] || LABELS.all : [];
+  let want = [];
+  if (simMode === 'problems') {
+    if (activeProblemId) {
+      const cfg = PROBLEM_SCENARIOS[activeProblemId];
+      const block = problemIsSolution ? cfg.solution : cfg.problem;
+      want =
+        activeProblemId === 'fleet-ops' && problemSubCase === 'pump_fault' && block.faultLabels
+          ? block.faultLabels
+          : block.labels || [];
+    }
+  } else {
+    want = flag('LABELS') ? LABELS[sec.lab] || LABELS.all : [];
+  }
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const leftBound = proMode ? 31 * rem : 38 * rem;
-  const rightBound = proMode ? W - 31 * rem : sec.ins ? W - 35 * rem : W - 6 * rem;
+  const leftBound = proMode ? 31 * rem : simMode === 'problems' && activeProblemId ? 35 * rem : 38 * rem;
+  const rightCardVisible = simMode === 'problems' ? !!activeProblemId : !!sec.ins;
+  const rightBound = proMode ? W - 31 * rem : rightCardVisible ? W - 39.8 * rem : W - 6 * rem;
 
   tagEl.forEach((e, i) => {
     const l = want[i];
@@ -1179,8 +1680,9 @@ function hud(t) {
       e.c.setAttribute('opacity', '0');
       return;
     }
-    if (e.key !== l[1]) {
-      e.key = l[1];
+    const labelKey = `${l[1]}|${l[2]}`;
+    if (e.key !== labelKey) {
+      e.key = labelKey;
       e.d.innerHTML = `<b></b>${l[1]}<i>${l[2]}</i>`;
     }
     sensors.anchors[l[0]].updateWorldMatrix(true, false);
@@ -1222,12 +1724,17 @@ function loop(now) {
       }
     } else {
       if (heroVisible) {
-        if (!lockedOnSensor && playing && !scrub) {
+        if (simMode === 'problems') {
+          if (playing) simClock += dt;
+        } else if (!lockedOnSensor && playing && !scrub) {
           playT = (playT + dt) % DUR;
         }
         apply(playT, wall);
         renderer.render(scene, camera);
         hud(playT);
+      }
+      if (slide3Visible) {
+        slide3Stage.render(wall);
       }
       for (const p of cardPreviews) {
         if (!p.visible) continue;
@@ -1239,6 +1746,8 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+setDockMode('hardware');
+setSlide3Hours(500);
 document.fonts.ready.then(() => {
   apply(playT, performance.now() / 1000);
   hud(playT);

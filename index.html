@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=8" />
     <script type="importmap">
       {
         "imports": {
@@ -25,19 +25,61 @@
     </script>
   </head>
   <body>
-    <!-- Minimal Luxury Fixed Top Navigation Bar -->
+    <!-- Fixed Presentation Top Navigation Bar (Slide 01–06 + Lampiran) -->
     <header class="topnav" id="topnav">
-      <nav class="nav-links" aria-label="Navigasi utama TerraCortex">
+      <nav class="nav-links" aria-label="Navigasi presentasi TerraCortex">
         <a href="#heroSection" class="nav-link on" data-nav="heroSection"
-          >Overview</a
+          >01 Intro</a
+        >
+        <a
+          href="#achievementSection"
+          class="nav-link"
+          data-nav="achievementSection"
+          >02 Prestasi</a
+        >
+        <a
+          href="#problem3dSection"
+          class="nav-link"
+          data-nav="problem3dSection"
+          >03 Masalah 3D</a
+        >
+        <a href="#goalSection" class="nav-link" data-nav="goalSection"
+          >04 Tujuan</a
+        >
+        <a href="#archSection" class="nav-link" data-nav="archSection"
+          >05 Arsitektur</a
+        >
+        <a href="#upgradeSection" class="nav-link" data-nav="upgradeSection"
+          >06 Peran TA</a
         >
         <a href="#sensorsSection" class="nav-link" data-nav="sensorsSection"
-          >Sensor &amp; Komponen</a
+          >Lampiran</a
         >
-        <a href="#teamSection" class="nav-link" data-nav="teamSection">Team</a>
       </nav>
 
       <div class="nav-right">
+        <div class="slide-pager" aria-label="Kontrol perpindahan slide">
+          <button
+            type="button"
+            class="sp-btn"
+            id="prevSlideBtn"
+            title="Slide Sebelumnya (PageUp)"
+            aria-label="Slide Sebelumnya"
+          >
+            ‹
+          </button>
+          <span class="sp-count" id="slideCounter">01 / 06</span>
+          <button
+            type="button"
+            class="sp-btn"
+            id="nextSlideBtn"
+            title="Slide Berikutnya (PageDown)"
+            aria-label="Slide Berikutnya"
+          >
+            ›
+          </button>
+        </div>
+
         <label class="hud-switch" title="Toggle Full Engineering Telemetry HUD">
           <span>HUD</span>
           <input
@@ -68,23 +110,23 @@
         <div id="tags" aria-hidden="true"></div>
         <div id="hoverTip" role="status" aria-live="polite"></div>
 
-        <!-- Editorial Hero Copy (Left Float — Clean Fixed TerraCortex Identity) -->
+        <!-- Editorial Hero Copy (Left Float — Slide 1 Pembukaan & Identitas Tim) -->
         <section class="hero-copy" id="heroCopy">
           <div class="hero-eyebrow">
-            XCMG XE4000 · AI OPERATIONS INTELLIGENCE
+            SIDANG TUGAS AKHIR JALUR PENGHARGAAN · D-4 TRPL POLIWANGI
           </div>
           <h1 class="hero-title">
             <span>TERRACORTEX</span>
           </h1>
           <p class="hero-sub">
-            Sistem kecerdasan operasional berbasis IoT &amp; Edge-AI untuk
-            pemantauan beban, anomali hidrolik, dan prioritas perawatan
-            excavator tambang.
+            Smart Machine Brain for Excavators — sistem kecerdasan operasional
+            berbasis IoT &amp; AI untuk pemantauan beban dan pemeliharaan cerdas
+            ekskavator hidraulik.
           </p>
 
           <div class="hero-actions">
             <button type="button" class="pill-cta" id="heroCta">
-              Inspect Sensors
+              Inspect Hardware
             </button>
             <button type="button" class="pill-ghost" id="heroExplodeCta">
               Explode Rig
@@ -97,7 +139,124 @@
             <div><span>STRATA</span><b id="microStrata">SOFT_SOIL</b></div>
             <div><span>ONNX P95</span><b>0.78 MS</b></div>
           </div>
+
+          <div class="hero-defense-meta" aria-label="Identitas tim sidang TA">
+            <div class="hdm-block">
+              <span class="hdm-lbl">TIM TERRACORTEX</span>
+              <ul class="hdm-team-list">
+                <li>Ahmad Putra Firdaus</li>
+                <li>Rezha Ajwa Putri Alvianti</li>
+                <li>M. Nafis Fakhrudin</li>
+                <li>Arifah Nur Basyiroh Machi</li>
+              </ul>
+            </div>
+            <div class="hdm-block hdm-advisors">
+              <span class="hdm-lbl">DOSEN PEMBIMBING</span>
+              <p>
+                Sepyan Purnama Kristanto, S.Kom., M.Kom. &amp; Arif Fahmi, S.T.,
+                M.T.
+              </p>
+            </div>
+          </div>
         </section>
+
+        <!-- Contextual Problem Simulation Card (Right Float — 4 Latar Belakang Masalah TA) -->
+        <aside
+          class="inspector-card problem-card"
+          id="problemCard"
+          aria-label="Simulasi Latar Belakang Masalah TerraCortex"
+        >
+          <div class="ins-top">
+            <div>
+              <div class="ins-kicker-row">
+                <span class="ins-kicker" id="pcKicker"
+                  >MASALAH 01 / 04 · EDGE IOT</span
+                >
+                <span class="pc-owner-pill" id="pcOwner"
+                  >Rezha Ajwa Putri A.</span
+                >
+              </div>
+              <h2 class="ins-title" id="pcTitle">
+                Sinyal Cepat Hilang &amp; Alarm Palsu 8-Bit
+              </h2>
+            </div>
+            <button
+              type="button"
+              class="ins-close"
+              id="pcCloseBtn"
+              aria-label="Kembali ke tampilan overview"
+            >
+              ×
+            </button>
+          </div>
+
+          <div
+            class="pc-state-toggle"
+            id="pcStateToggle"
+            role="tablist"
+            aria-label="Bandingkan kondisi masalah dan solusi TerraCortex"
+          >
+            <button
+              type="button"
+              class="pc-st-btn on is-problem"
+              data-state="problem"
+              role="tab"
+              aria-selected="true"
+            >
+              ● Masalah (Sebelum)
+            </button>
+            <button
+              type="button"
+              class="pc-st-btn"
+              data-state="solution"
+              role="tab"
+              aria-selected="false"
+            >
+              ✦ Solusi TerraCortex
+            </button>
+          </div>
+
+          <div class="pc-subcase-bar" id="pcSubCaseBar" hidden>
+            <span class="pc-sub-label">KASUS UJI:</span>
+            <div class="pc-sub-btns">
+              <button type="button" class="on" data-sub="rock_healthy">
+                Batu Keras (Sehat)
+              </button>
+              <button type="button" data-sub="pump_fault">
+                Pompa Rusak Asli
+              </button>
+            </div>
+          </div>
+
+          <p class="ins-summary pc-summary" id="pcSummary"></p>
+
+          <div class="ins-metrics pc-metrics" id="pcMetrics">
+            <div>
+              <span id="pcM1Label">SAMPLING</span><b id="pcM1Val">0.4 HZ</b>
+            </div>
+            <div>
+              <span id="pcM2Label">KAVITASI</span><b id="pcM2Val">TERLEWAT</b>
+            </div>
+            <div>
+              <span id="pcM3Label">MODEL</span><b id="pcM3Val">768 KB</b>
+            </div>
+          </div>
+
+          <canvas
+            id="problemViz"
+            class="pc-viz"
+            aria-label="Visualisasi live simulasi masalah dan solusi"
+          ></canvas>
+
+          <div class="ins-foot-actions">
+            <button type="button" class="ins-act-sec" id="pcPrevBtn">
+              ← Sebelumnya
+            </button>
+            <button type="button" class="ins-act-pri" id="pcNextBtn">
+              Berikutnya →
+            </button>
+          </div>
+        </aside>
 
         <!-- Contextual Active Sensor Inspector Card (Right Float — Ringkas + Tombol Detail) -->
         <aside
@@ -277,9 +436,9 @@
           </section>
         </div>
 
-        <!-- Bottom Floating Frosted Glass Interactive Dock -->
+        <!-- Bottom Floating Frosted Glass Interactive Dock (Default: Pure Hardware Mode) -->
         <footer class="bottom-bar">
-          <div class="dock-shell">
+          <div class="dock-shell" id="dockShell">
             <button
               type="button"
               id="play"
@@ -292,13 +451,35 @@
             </button>
 
             <div
-              class="dock-tabs"
+              class="dock-mode-switch"
+              id="dockModeSwitch"
+              role="group"
+              aria-label="Mode simulasi 3D"
+            >
+              <button type="button" data-dock-mode="problems">
+                4 Upgrade TA
+              </button>
+              <button type="button" class="on" data-dock-mode="hardware">
+                Hardware
+              </button>
+            </div>
+
+            <div
+              class="dock-tabs problem-tabs"
+              id="problemTabs"
+              role="group"
+              aria-label="Filter simulasi 4 upgrade TA"
+              hidden
+            ></div>
+
+            <div
+              class="dock-tabs hw-tabs"
               id="asm"
               role="group"
               aria-label="Excavator assemblies and sensors"
             ></div>
 
-            <div class="dock-meta">
+            <div class="dock-meta" id="dockMeta">
               <span id="tc">00:00 / 00:25</span>
             </div>
 
@@ -319,18 +500,715 @@
           </div>
 
           <div class="scroll-cue">
-            <span id="rigBadge">XCMG XE4000</span>
+            <span id="rigBadge">XCMG XE4000 · HARDWARE MODE</span>
             <span class="cue-sep">·</span>
-            <span id="msg">CLICK ANY 3D SENSOR TO INSPECT · DRAG TO ORBIT</span>
+            <span id="msg">KLIK SENSOR 3D UNTUK INSPEKSI · DRAG TO ORBIT</span>
             <span class="cue-sep">·</span>
-            <a href="#sensorsSection" class="scroll-down-link"
-              >SCROLL TO SENSORS ↓</a
+            <a href="#achievementSection" class="scroll-down-link"
+              >SLIDE 02: PRESTASI ↓</a
             >
           </div>
         </footer>
       </section>
 
-      <!-- SECTION 2: 7-CARD SENSOR & HARDWARE ARCHITECTURE SHOWCASE -->
+      <!-- SLIDE 02: PROFIL PRESTASI & EVOLUSI (15TH CIEC — XUZHOU, TIONGKOK) -->
+      <section
+        class="pres-section achievement-section"
+        id="achievementSection"
+        aria-labelledby="achievementHeading"
+      >
+        <div class="sec-inner">
+          <div class="ach-layout">
+            <!-- Left: Editorial Bento Gallery spotlighting 9538 (Full Team) + 9537 (Excellence Award) -->
+            <div class="ach-gallery">
+              <div class="ach-spotlight-pair">
+                <figure
+                  class="ach-card ach-card-hero"
+                  data-lightbox="./assets/achievement/team-9538.jpg"
+                  data-caption="Tim Lengkap TerraCortex Politeknik Negeri Banyuwangi — 15th China Innovation &amp; Entrepreneurship Competition (AI + Construction Machinery Division), Xuzhou, China"
+                  tabindex="0"
+                  role="button"
+                  aria-label="Perbesar poster full tim TerraCortex"
+                >
+                  <img
+                    src="./assets/achievement/team-9538.jpg"
+                    alt="Tim Lengkap TerraCortex Poliwangi — 15th China Innovation &amp; Entrepreneurship Competition"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <figcaption>
+                    <span class="ach-cap-tag">FULL TEAM · POLIWANGI</span>
+                    <b>Tim TerraCortex 15th CIEC</b>
+                  </figcaption>
+                </figure>
+
+                <figure
+                  class="ach-card ach-card-hero"
+                  data-lightbox="./assets/achievement/award-9537.jpg"
+                  data-caption="The Excellence Award (优秀奖) — 15th China Innovation &amp; Entrepreneurship Competition, Divisi AI + Construction Machinery, Xuzhou, Provinsi Jiangsu, Tiongkok"
+                  tabindex="0"
+                  role="button"
+                  aria-label="Perbesar poster The Excellence Award"
+                >
+                  <img
+                    src="./assets/achievement/award-9537.jpg"
+                    alt="The Excellence Award (优秀奖) — 15th China Innovation &amp; Entrepreneurship Competition"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <figcaption>
+                    <span class="ach-cap-tag gold">EXCELLENCE AWARD (优秀奖)</span>
+                    <b>Xuzhou, Jiangsu, Tiongkok</b>
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div class="ach-doc-pair">
+                <figure
+                  class="ach-card ach-card-doc"
+                  data-lightbox="./assets/achievement/xuzhou-8968.jpg"
+                  data-caption="Dokumentasi Lapangan di Venue 15th China Innovation &amp; Entrepreneurship Competition, Xuzhou, China membawa bendera Politeknik Negeri Banyuwangi"
+                  tabindex="0"
+                  role="button"
+                  aria-label="Perbesar foto dokumentasi Xuzhou"
+                >
+                  <img
+                    src="./assets/achievement/xuzhou-8968.jpg"
+                    alt="Tim TerraCortex membawa bendera Poliwangi di venue 15th CIEC Xuzhou, China"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <figcaption>
+                    <span class="ach-cap-tag cyan">ON-SITE · XUZHOU 2026</span>
+                    <b>Venue AI + Construction Machinery</b>
+                  </figcaption>
+                </figure>
+
+                <figure
+                  class="ach-card ach-card-doc ach-card-plaque"
+                  data-lightbox="./assets/achievement/xuzhou-9102.jpg"
+                  data-caption="Plakat Penghargaan 优秀奖 (The Excellence Award) — Professional Team Group (AI + Operations), 15th China Innovation &amp; Entrepreneurship Competition"
+                  tabindex="0"
+                  role="button"
+                  aria-label="Perbesar foto plakat penghargaan"
+                >
+                  <img
+                    src="./assets/achievement/xuzhou-9102.jpg"
+                    alt="Plakat The Excellence Award 优秀奖 15th CIEC AI + Operations"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <figcaption>
+                    <span class="ach-cap-tag gold">PLAKAT RESMI · 优秀奖</span>
+                    <b>Professional Team · AI + Ops</b>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- Right: Award Context & Evolution PoC -> 4 Riset TA -->
+            <div class="ach-narrative">
+              <div class="sec-eyebrow">
+                SLIDE 02 · PROFIL PRESTASI INTERNASIONAL
+              </div>
+              <h2 class="sec-title ach-title" id="achievementHeading">
+                The Excellence Award <span class="ach-cn">(优秀奖)</span>
+              </h2>
+              <div class="ach-event-pill">
+                15th China Innovation &amp; Entrepreneurship Competition · Divisi
+                AI + Construction Machinery · Xuzhou, Tiongkok
+              </div>
+              <p class="ach-lead">
+                Penelitian ini berawal dari purwarupa
+                <b>TerraCortex — Smart Machine Brain for Excavators</b> pada
+                kompetisi internasional di Tiongkok. Untuk Tugas Akhir jalur
+                Penghargaan, kami tidak sekadar membawa ulang purwarupa lomba,
+                melainkan membedah kelemahan tiap lapisan dan menaikkannya
+                menjadi empat penelitian eksperimental terukur.
+              </p>
+
+              <div class="ach-evolution" aria-label="Evolusi Purwarupa Lomba menuju Tugas Akhir">
+                <div class="evo-step">
+                  <span class="evo-num">01</span>
+                  <div>
+                    <b>Purwarupa Kompetisi (PoC)</b>
+                    <p>
+                      Konsep terpadu sensor, Edge-AI, dan dasbor operasional pada
+                      kategori <i>Professional Contest – Team Group</i>.
+                    </p>
+                  </div>
+                </div>
+                <div class="evo-arrow" aria-hidden="true">↓</div>
+                <div class="evo-step">
+                  <span class="evo-num amber">02</span>
+                  <div>
+                    <b>Audit 4 Kelemahan Teknis</b>
+                    <p>
+                      Akuisisi lambat &amp; FP32 berat, aliran data belum
+                      sinkron, alarm kabin pasif, serta agen AI rawan salah
+                      aturan logistik.
+                    </p>
+                  </div>
+                </div>
+                <div class="evo-arrow" aria-hidden="true">↓</div>
+                <div class="evo-step highlight">
+                  <span class="evo-num ok">03</span>
+                  <div>
+                    <b>4 Riset Tugas Akhir Teruji</b>
+                    <p>
+                      Diperdalam dengan dataset industri nyata (<i>UCI/ZeMA</i>,
+                      <i>RWTH Volvo EW160D</i>, simulasi <i>Wokwi HIL</i>, &amp;
+                      pengujian terkontrol 500 skenario).
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 03: LATAR BELAKANG MASALAH (PAYUNG INDUSTRI) + SIMULASI 3D GAYA A -->
+      <section
+        class="pres-section problem3d-section"
+        id="problem3dSection"
+        aria-labelledby="problem3dHeading"
+      >
+        <div class="sec-inner p3d-inner">
+          <div class="p3d-top">
+            <div>
+              <div class="sec-eyebrow">
+                SLIDE 03 · LATAR BELAKANG MASALAH (PAYUNG INDUSTRI)
+              </div>
+              <h2 class="sec-title p3d-title" id="problem3dHeading">
+                Mengapa TerraCortex Dibangun?
+              </h2>
+            </div>
+
+            <div
+              class="p3d-tabs"
+              id="s3Tabs"
+              role="tablist"
+              aria-label="Filter simulasi masalah Slide 3"
+            >
+              <button
+                type="button"
+                class="on"
+                data-s3-tab="paradox"
+                role="tab"
+                aria-selected="true"
+              >
+                01 · Paradoks 500 Jam (Lunak vs Batu)
+              </button>
+              <button
+                type="button"
+                data-s3-tab="fragmented"
+                role="tab"
+                aria-selected="false"
+              >
+                02 · Data Terpecah → Konteks 3 Pihak
+              </button>
+            </div>
+          </div>
+
+          <p class="p3d-caption" id="s3Caption">
+            Perawatan ekskavator umumnya masih memakai jadwal kaku berbasis
+            <b>jam operasional</b> (250 / 500 / 1.000 / 2.000 jam). Padahal dua
+            unit dengan jam kerja sama persis mengalami tingkat kelelahan mesin
+            yang jauh berbeda antara menggali <b>tanah lunak</b> dan menghantam
+            <b>batuan keras</b>.
+          </p>
+
+          <!-- Interactive 3D Simulation Stage (Gaya A: 2 Excavators Side-by-Side / Tab 2: Unified CMSI) -->
+          <div class="p3d-stage" id="s3StageWrap">
+            <canvas
+              id="slide3Canvas"
+              class="p3d-canvas"
+              aria-label="Simulasi 3D perbandingan 500 jam tanah lunak vs batu keras"
+            ></canvas>
+
+            <!-- TAB 1 OVERLAY: DUAL EXCAVATOR 500-HOUR PARADOX HUD -->
+            <div class="p3d-overlay" id="s3ParadoxHud">
+              <div class="p3d-unit-card unit-soft">
+                <div class="p3d-unit-head">
+                  <span class="p3d-unit-tag ok">UNIT A · TANAH LUNAK</span>
+                  <span class="p3d-hours-pill" data-s3-hours>500 JAM</span>
+                </div>
+                <div class="p3d-unit-metrics">
+                  <div><span>STRATA</span><b>SOFT_SOIL</b></div>
+                  <div><span>TEKANAN</span><b>~155 BAR</b></div>
+                  <div><span>GETARAN</span><b>0.45 G</b></div>
+                  <div><span>CMSI</span><b class="ok">28 / 100</b></div>
+                </div>
+                <div class="p3d-fatigue">
+                  <div class="p3d-fat-row">
+                    <span>AKUMULASI KELELAHAN</span>
+                    <b id="s3FatigueAVal" class="ok">18% · RINGAN</b>
+                  </div>
+                  <div class="p3d-fat-track">
+                    <i id="s3FatigueABar" class="ok" style="width: 18%"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p3d-vs-pill" aria-hidden="true">
+                <strong id="s3VsHours">500 JAM = 500 JAM</strong>
+                <span>KELELAHAN 4× BERBEDA</span>
+              </div>
+
+              <div class="p3d-unit-card unit-rock">
+                <div class="p3d-unit-head">
+                  <span class="p3d-unit-tag danger">UNIT B · BATU KERAS</span>
+                  <span class="p3d-hours-pill" data-s3-hours>500 JAM</span>
+                </div>
+                <div class="p3d-unit-metrics">
+                  <div><span>STRATA</span><b class="amber">HARD_ROCK</b></div>
+                  <div><span>TEKANAN</span><b class="danger">~328 BAR</b></div>
+                  <div><span>GETARAN</span><b class="danger">2.42 G</b></div>
+                  <div><span>CMSI</span><b class="danger">91 / 100</b></div>
+                </div>
+                <div class="p3d-fatigue">
+                  <div class="p3d-fat-row">
+                    <span>AKUMULASI KELELAHAN</span>
+                    <b id="s3FatigueBVal" class="danger">74% · KRITIS</b>
+                  </div>
+                  <div class="p3d-fat-track">
+                    <i id="s3FatigueBBar" class="danger" style="width: 74%"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p3d-schedule-bar">
+                <span class="p3d-sched-lbl">JADWAL KAKU PABRIKAN:</span>
+                <div class="p3d-sched-btns" id="s3HourBtns">
+                  <button type="button" data-hours="250">250 Jam</button>
+                  <button type="button" class="on" data-hours="500">
+                    500 Jam
+                  </button>
+                  <button type="button" data-hours="1000">1.000 Jam</button>
+                  <button type="button" data-hours="2000">2.000 Jam</button>
+                </div>
+                <span class="p3d-sched-note" id="s3ScheduleNote"
+                  >Di 500 jam: Unit A masih segar (over-maintenance), Unit B
+                  sudah kritis!</span
+                >
+              </div>
+            </div>
+
+            <!-- TAB 2 OVERLAY: FRAGMENTED TELEMATICS VS UNIFIED CMSI FOR 3 STAKEHOLDERS -->
+            <div class="p3d-overlay p3d-frag-hud" id="s3FragHud" hidden>
+              <div class="p3d-frag-toggle" id="s3UnifiedToggle">
+                <button
+                  type="button"
+                  class="on is-problem"
+                  data-unified="false"
+                >
+                  ● Telematika Pasif (Komtrax / ConSite)
+                </button>
+                <button type="button" data-unified="true">
+                  ✦ TerraCortex CMSI Terpadu
+                </button>
+              </div>
+
+              <div class="p3d-raw-stack" id="s3RawStack">
+                <span class="p3d-raw-title">SINYAL SENSOR MESIN</span>
+                <div class="p3d-raw-pill">PS1–PS4 · <b>328 BAR</b></div>
+                <div class="p3d-raw-pill">IMU BOOM · <b>2.42 G</b></div>
+                <div class="p3d-raw-pill">OIL TEMP · <b>78.2 °C</b></div>
+                <div class="p3d-raw-pill">ENGINE · <b>1850 RPM</b></div>
+                <div class="p3d-raw-pill">BUCKET · <b>74°</b></div>
+              </div>
+
+              <div class="p3d-stake-stack" id="s3StakeStack">
+                <article class="p3d-stake-card">
+                  <span class="st-role">01 · OPERATOR KABIN</span>
+                  <p data-passive="Angka tekanan terpisah — bingung harus bertindak apa." data-unified="Panduan cepat saat beban mesin berlebih di kabin.">
+                    Angka tekanan terpisah — bingung harus bertindak apa.
+                  </p>
+                </article>
+                <article class="p3d-stake-card">
+                  <span class="st-role">02 · MANAJER ARMADA</span>
+                  <p data-passive="Semua unit terlihat sama lewat jam kerja pasif." data-unified="Prioritas armada jelas: Unit B (CMSI 91) butuh perhatian utama.">
+                    Semua unit terlihat sama lewat jam kerja pasif.
+                  </p>
+                </article>
+                <article class="p3d-stake-card">
+                  <span class="st-role">03 · TIM PEMELIHARAAN</span>
+                  <p data-passive="Menunggu jadwal kaku 500 jam tanpa konteks keausan." data-unified="Jadwal inspeksi berbasis kondisi nyata sebelum breakdown.">
+                    Menunggu jadwal kaku 500 jam tanpa konteks keausan.
+                  </p>
+                </article>
+              </div>
+            </div>
+
+            <span class="p3d-drag-hint">DRAG 3D TO ORBIT</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 04: TUJUAN UTAMA EKOSISTEM TERRACORTEX -->
+      <section
+        class="pres-section goal-section"
+        id="goalSection"
+        aria-labelledby="goalHeading"
+      >
+        <div class="sec-inner">
+          <div class="goal-head">
+            <div>
+              <div class="sec-eyebrow">
+                SLIDE 04 · TUJUAN UTAMA EKOSISTEM TERRACORTEX
+              </div>
+              <h2 class="sec-title" id="goalHeading">
+                Human-in-the-Loop Operations Intelligence
+              </h2>
+              <p class="sec-lead">
+                Melengkapi sistem alat berat yang sudah ada—bukan menggantikan
+                operator. Sinyal sensor mentah dirangkum menjadi satu skor
+                kelelahan kontekstual (<b>CMSI</b>) agar tiga pihak mengambil
+                keputusan lebih cepat dan tepat.
+              </p>
+            </div>
+            <div class="goal-principle-badge">
+              <span>PRINSIP INTI</span>
+              <b>HUMAN-IN-THE-LOOP</b>
+              <small>Keputusan akhir tetap di tangan manusia</small>
+            </div>
+          </div>
+
+          <div class="goal-hub-grid">
+            <div class="goal-inputs">
+              <span class="goal-sub-lbl">4 SINYAL SENSOR MENTAH</span>
+              <div class="goal-in-pill"><b>01</b> Tekanan Hidraulik (Bar)</div>
+              <div class="goal-in-pill"><b>02</b> Getaran Rangka (IMU)</div>
+              <div class="goal-in-pill"><b>03</b> Suhu Oli Hidraulik (°C)</div>
+              <div class="goal-in-pill"><b>04</b> Putaran Mesin (RPM)</div>
+            </div>
+
+            <div class="goal-center-core">
+              <div class="core-ring"></div>
+              <span class="core-eyebrow">INDIKATOR INTI</span>
+              <strong class="core-acronym">CMSI</strong>
+              <span class="core-name"
+                >Contextual Machine<br />Stress Index</span
+              >
+              <small class="core-sub">TerraCortex Operations Intelligence</small>
+            </div>
+
+            <div class="goal-users" id="goalUsers">
+              <article class="goal-user-card on" tabindex="0">
+                <div class="gu-top">
+                  <span class="gu-idx cyan">01</span>
+                  <h3>Operator Kabin</h3>
+                </div>
+                <p>
+                  Mendapat panduan cepat dan aman saat beban mesin berlebih di
+                  tengah operasi lapangan.
+                </p>
+                <span class="gu-q">“Apa yang harus saya lakukan sekarang?”</span>
+              </article>
+
+              <article class="goal-user-card" tabindex="0">
+                <div class="gu-top">
+                  <span class="gu-idx gold">02</span>
+                  <h3>Manajer Armada</h3>
+                </div>
+                <p>
+                  Melihat gambaran stres seluruh armada untuk menentukan
+                  prioritas unit yang paling butuh perhatian.
+                </p>
+                <span class="gu-q">“Unit mana yang paling kritis?”</span>
+              </article>
+
+              <article class="goal-user-card" tabindex="0">
+                <div class="gu-top">
+                  <span class="gu-idx ok">03</span>
+                  <h3>Tim Pemeliharaan</h3>
+                </div>
+                <p>
+                  Menjadwalkan inspeksi dan perbaikan berdasarkan kondisi fisik
+                  nyata, bukan sekadar hitungan jam kerja.
+                </p>
+                <span class="gu-q">“Kapan &amp; kenapa unit harus diservis?”</span>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 05: GAMBARAN BESAR PRODUK (ARSITEKTUR 3 TAHAP — FIGURE 1) -->
+      <section
+        class="pres-section arch-section"
+        id="archSection"
+        aria-labelledby="archHeading"
+      >
+        <div class="sec-inner">
+          <div class="sec-head">
+            <div>
+              <div class="sec-eyebrow">
+                SLIDE 05 · GAMBARAN BESAR PRODUK (FIGURE 1)
+              </div>
+              <h2 class="sec-title" id="archHeading">
+                Arsitektur 3 Tahap TerraCortex
+              </h2>
+              <p class="sec-lead">
+                Alur pemrosesan ujung-ke-ujung dari akuisisi sinyal mesin di
+                lapangan, analisis kecerdasan buatan berpasangan, hingga aksi
+                operasional bagi tiap peran.
+              </p>
+            </div>
+          </div>
+
+          <div class="arch-flow" id="archFlow">
+            <article class="arch-stage on" data-stage="1" tabindex="0">
+              <div class="as-top">
+                <span class="as-num cyan">01</span>
+                <span class="as-tag">SENSING &amp; EDGE</span>
+              </div>
+              <h3>Data Collection &amp; Sensing</h3>
+              <p>
+                Sensor membaca tekanan hidraulik, getaran rangka IMU, suhu oli,
+                sudut bucket, dan putaran mesin secara terus-menerus melalui
+                <i>Edge Gateway</i>.
+              </p>
+              <ul class="as-list">
+                <li>Tekanan Hidraulik (PS1–PS4 · 100 Hz)</li>
+                <li>Getaran 6-Axis IMU (MPU6050) &amp; Suhu Oli NTC</li>
+                <li>Putaran Mesin (SAE J1939) &amp; ESP32 Edge Gateway</li>
+              </ul>
+              <a href="#sensorsSection" class="as-link"
+                >Lihat 7 Komponen 3D (Lampiran) ↓</a
+              >
+            </article>
+
+            <div class="arch-conn" aria-hidden="true"><span>→</span></div>
+
+            <article class="arch-stage" data-stage="2" tabindex="0">
+              <div class="as-top">
+                <span class="as-num gold">02</span>
+                <span class="as-tag">DUAL-STREAM AI</span>
+              </div>
+              <h3>TerraCortex AI Processing</h3>
+              <p>
+                Dua model AI bekerja berpasangan untuk memahami kekerasan
+                material dan mendeteksi pola abnormal, lalu merangkumnya ke
+                dalam skor <b>CMSI</b>.
+              </p>
+              <ul class="as-list">
+                <li>Klasifikasi Kekerasan Batuan (<code>1D-CNN + Bi-LSTM</code>)</li>
+                <li>Deteksi Anomali Hidraulik (<code>1D-Conv Autoencoder</code>)</li>
+                <li>Kalkulasi Kontekstual <code>CMSI</code> (0–100)</li>
+              </ul>
+              <span class="as-badge">END-TO-END ONNX · 0.78 MS P95</span>
+            </article>
+
+            <div class="arch-conn" aria-hidden="true"><span>→</span></div>
+
+            <article class="arch-stage" data-stage="3" tabindex="0">
+              <div class="as-top">
+                <span class="as-num ok">03</span>
+                <span class="as-tag">OPERATIONS ACTION</span>
+              </div>
+              <h3>Operational Action &amp; Users</h3>
+              <p>
+                Hasil analisis dikirimkan sesuai kebutuhan setiap peran agar
+                keputusan lapangan dan perawatan armada berlangsung cepat dan
+                terukur.
+              </p>
+              <ul class="as-list">
+                <li>Panduan Visual Langsung di Tablet Kabin Operator</li>
+                <li>Dasbor Prioritas &amp; Stres untuk Manajer Armada</li>
+                <li>Dukungan <i>Work Order</i> &amp; Audit Suku Cadang Bengkel</li>
+              </ul>
+              <span class="as-badge ok">OPERATOR · FLEET · MAINTENANCE</span>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 06: PEMETAAN PERAN & JEMBATAN UPGRADE (LOMBA -> TUGAS AKHIR) -->
+      <section
+        class="pres-section upgrade-section"
+        id="upgradeSection"
+        aria-labelledby="upgradeHeading"
+      >
+        <div class="sec-inner">
+          <div class="sec-head">
+            <div>
+              <div class="sec-eyebrow">
+                SLIDE 06 · PEMETAAN PERAN &amp; JEMBATAN UPGRADE (LOMBA → TA)
+              </div>
+              <h2 class="sec-title" id="upgradeHeading">
+                4 Riset Mandiri Pasca-Kompetisi
+              </h2>
+              <p class="sec-lead">
+                Empat keterbatasan teknis purwarupa lomba (<i>As-Is</i>) kami
+                pecah dengan batas tanggung jawab tegas tanpa tumpang tindih
+                menjadi empat <i>upgrade</i> Tugas Akhir (<i>To-Be</i>).
+              </p>
+            </div>
+          </div>
+
+          <div class="upg-grid">
+            <!-- 1. REZHA -->
+            <article class="upg-card">
+              <div class="upg-photo-wrap">
+                <img
+                  src="./assets/team/rezha-ajwa.jpg"
+                  alt="Rezha Ajwa Putri Alvianti"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">terracortex-iot</span>
+                  <span class="upg-nim">NIM 362358302122</span>
+                </div>
+                <h3 class="upg-name">Rezha Ajwa Putri Alvianti</h3>
+                <div class="upg-role cyan">Perangkat Tepi &amp; Sensor</div>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Baca sensor lambat (<i>static tiling</i>) &amp; model FP32
+                      berat tanpa proteksi balik.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Penyangga <b>100 Hz</b>, kompresi <b>Hybrid INT8</b>
+                      (230,7 KB), kalibrasi <b>QATR</b> (0% FP), &amp; proteksi
+                      MQTT.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 2. NAFIS -->
+            <article class="upg-card">
+              <div class="upg-photo-wrap">
+                <img
+                  src="./assets/team/nafis-fakhrudin.jpg"
+                  alt="M. Nafis Fakhrudin"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">telemetry-pipeline-ta</span>
+                  <span class="upg-nim">NIM 362358302120</span>
+                </div>
+                <h3 class="upg-name">M. Nafis Fakhrudin</h3>
+                <div class="upg-role cyan">
+                  Jalur Pemrosesan Data Backend
+                </div>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Aliran MQTT langsung ke AI tanpa pembersihan duplikat
+                      &amp; penyelarasan waktu.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Pipeline Python <b>6 modul</b>, deduplikasi
+                      <b>SHA-256</b>, &amp; penyelarasan
+                      <b>Event-Time + Watermark</b> (0% salah jendela).
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 3. ARIFAH -->
+            <article class="upg-card">
+              <div class="upg-photo-wrap">
+                <img
+                  src="./assets/team/arifah-machi.jpg"
+                  alt="Arifah Nur Basyiroh Machi"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo">terracortex-operator</span>
+                  <span class="upg-nim">NIM 362358302018</span>
+                </div>
+                <h3 class="upg-name">Arifah Nur Basyiroh Machi</h3>
+                <div class="upg-role cyan">
+                  Panduan Visual Kabin Operator
+                </div>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Peringatan status pasif &amp; alarm bising tanpa petunjuk
+                      arah gerakan koreksi.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Saran gerakan <b>offline sub-50 ms</b> (12,14 ms,
+                      L-BFGS-B) + jarum hijau <b>Target Ghost Needle</b> &amp;
+                      <i>soft chime</i>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 4. AHMAD -->
+            <article class="upg-card featured">
+              <div class="upg-photo-wrap">
+                <img
+                  src="./assets/team/ahmad-putra.jpg"
+                  alt="Ahmad Putra Firdaus"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="upg-info">
+                <div class="upg-meta-top">
+                  <span class="upg-repo gold"
+                    >ai-engine &amp; langgraph-agent</span
+                  >
+                  <span class="upg-nim">NIM 362358302028</span>
+                </div>
+                <h3 class="upg-name">Ahmad Putra Firdaus</h3>
+                <div class="upg-role gold">
+                  Otak Diagnosis &amp; Penjadwalan Armada
+                </div>
+                <div class="upg-diff">
+                  <div class="upg-box asis">
+                    <span>PURWARUPA LOMBA (AS-IS)</span>
+                    <p>
+                      Perintah kerja satu arah tanpa verifikasi stok SAP &amp;
+                      rawan salah kirim saat batu keras.
+                    </p>
+                  </div>
+                  <div class="upg-box tobe">
+                    <span>UPGRADE RISET TA (TO-BE)</span>
+                    <p>
+                      Multi-agen <b>Neuro-Simbolik lokal</b> (Qwen3-4B) dengan
+                      auditor <b>Non-Leaking CSP</b> + <b>Reflexion</b> (0%
+                      salah kirim &amp; 0% pelanggaran).
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- LAMPIRAN INTERAKTIF: 7-CARD SENSOR & HARDWARE ARCHITECTURE SHOWCASE -->
       <section
         class="sensors-section"
         id="sensorsSection"
@@ -340,7 +1218,7 @@
           <div class="sec-head">
             <div>
               <div class="sec-eyebrow">
-                HARDWARE &amp; IOT ARCHITECTURE · 7 CORE MODULES
+                LAMPIRAN INTERAKTIF · 7 MODUL SENSOR &amp; HARDWARE 3D
               </div>
               <h2 class="sec-title" id="sensorsHeading">
                 Sensor &amp; Komponen TerraCortex
@@ -476,18 +1354,18 @@
                 <span class="member-idx">01</span>
                 <img
                   src="./assets/team/rezha-ajwa.jpg"
-                  alt="Rezha Ajwa Putri Alvianti — AIoT &amp; 3D Visualization"
+                  alt="Rezha Ajwa Putri Alvianti — Edge IoT &amp; Quantized Runtime"
                   loading="lazy"
                   decoding="async"
                 />
               </div>
               <div class="member-body">
                 <div class="member-accent cyan"></div>
-                <div class="member-role cyan">AIoT &amp; 3D Visualization</div>
+                <div class="member-role cyan">Edge IoT &amp; Quantized AI</div>
                 <h3 class="member-name">Rezha Ajwa Putri Alvianti</h3>
                 <p class="member-focus">
-                  Integrasi node sensor IoT &amp; visualisasi 3D Digital Twin
-                  XCMG XE4000.
+                  Penyangga sinyal 100 Hz, kuantisasi Hybrid INT8 + QATR, &amp;
+                  proteksi otomatis ESP32 via MQTT.
                 </p>
               </div>
             </article>
@@ -497,18 +1375,18 @@
                 <span class="member-idx">02</span>
                 <img
                   src="./assets/team/mohammad-hakiki.jpg"
-                  alt="Mohammad Nurul Hakiki — Manufacturing"
+                  alt="Mohammad Nurul Hakiki — Manufacturing (Tim Lomba 15th CIEC)"
                   loading="lazy"
                   decoding="async"
                 />
               </div>
               <div class="member-body">
                 <div class="member-accent amber"></div>
-                <div class="member-role amber">Manufacturing</div>
+                <div class="member-role amber">Manufacturing · Tim Lomba</div>
                 <h3 class="member-name">Mohammad Nurul Hakiki</h3>
                 <p class="member-focus">
                   Fabrikasi mekanik, enclosure IP67, dan mounting sensor pada
-                  rig excavator.
+                  purwarupa lomba 15th CIEC.
                 </p>
               </div>
             </article>
@@ -518,18 +1396,18 @@
                 <span class="member-idx">03</span>
                 <img
                   src="./assets/team/ahmad-putra.jpg"
-                  alt="Ahmad Putra Firdaus — AI Engineer"
+                  alt="Ahmad Putra Firdaus — Neuro-Symbolic AI &amp; Multi-Agent"
                   loading="lazy"
                   decoding="async"
                 />
               </div>
               <div class="member-body">
                 <div class="member-accent gold"></div>
-                <div class="member-role gold">AI Engineer</div>
+                <div class="member-role gold">Neuro-Symbolic AI Lead</div>
                 <h3 class="member-name">Ahmad Putra Firdaus</h3>
                 <p class="member-focus">
-                  Model Dual-Stream ONNX (Bi-LSTM + 1D-Conv AE) &amp; LangGraph
-                  Agentic Ops.
+                  Dual-Stream ONNX, LangGraph Qwen3-4B lokal, &amp; Non-Leaking
+                  CSP Verifier + Reflexion Loop.
                 </p>
               </div>
             </article>
@@ -539,18 +1417,18 @@
                 <span class="member-idx">04</span>
                 <img
                   src="./assets/team/nafis-fakhrudin.jpg"
-                  alt="M Nafis Fakhrudin — Backend &amp; Data Pipeline"
+                  alt="M Nafis Fakhrudin — Event-Time Data Pipeline"
                   loading="lazy"
                   decoding="async"
                 />
               </div>
               <div class="member-body">
                 <div class="member-accent cyan"></div>
-                <div class="member-role cyan">Backend &amp; Data Pipeline</div>
+                <div class="member-role cyan">Event-Time Data Pipeline</div>
                 <h3 class="member-name">M Nafis Fakhrudin</h3>
                 <p class="member-focus">
-                  Arsitektur MQTT telemetry broker, FastAPI backend, dan
-                  streaming pipeline.
+                  Pipeline Python 6 modul, deduplikasi SHA-256, penyelarasan
+                  Event-Time Watermark &amp; REST API.
                 </p>
               </div>
             </article>
@@ -560,20 +1438,18 @@
                 <span class="member-idx">05</span>
                 <img
                   src="./assets/team/arifah-machi.jpg"
-                  alt="Arifah Nur Basyiroh Machi — Frontend &amp; Mobile Interface"
+                  alt="Arifah Nur Basyiroh Machi — Offline In-Cab HMI &amp; XAI"
                   loading="lazy"
                   decoding="async"
                 />
               </div>
               <div class="member-body">
                 <div class="member-accent cyan"></div>
-                <div class="member-role cyan">
-                  Frontend &amp; Mobile Interface
-                </div>
+                <div class="member-role cyan">Offline In-Cab HMI &amp; XAI</div>
                 <h3 class="member-name">Arifah Nur Basyiroh Machi</h3>
                 <p class="member-focus">
-                  Antarmuka HMI operator, web dashboard monitoring, &amp;
-                  aplikasi mobile.
+                  Counterfactual recourse offline &lt;50 ms (L-BFGS-B) &amp;
+                  panduan visual Target Ghost Needle.
                 </p>
               </div>
             </article>
@@ -783,6 +1659,25 @@
           DONE
         </button>
       </div>
+    </dialog>
+
+    <!-- Fullscreen Achievement Photo Lightbox Dialog -->
+    <dialog
+      id="photoLightbox"
+      class="photo-lightbox"
+      closedby="any"
+      aria-label="Pratinjau dokumentasi prestasi TerraCortex"
+    >
+      <button
+        type="button"
+        class="lb-close"
+        id="lbCloseBtn"
+        aria-label="Tutup gambar"
+      >
+        ×
+      </button>
+      <img id="lbImg" src="" alt="" />
+      <p id="lbCaption"></p>
     </dialog>
 
     <script type="module" src="./js/main.js"></script>

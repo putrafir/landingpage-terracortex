@@ -469,49 +469,157 @@ export function buildTerraCortexSensors(mats, mountTargets) {
   addAnchor('cabHmi', hmiGroup, 0.18, 0.06, 0.04);
   sensorNodes.hmi = hmiGroup;
 
-  function drawDisplays(cmsi, bar, strata, isAnom) {
-    // 1. Rugged Tablet 512×320
+  function drawDisplays(cmsi, bar, strata, isAnom, simFx) {
+    const hmiMode = simFx?.hmiMode || 'default';
     const c = scrCtx;
-    c.fillStyle = isAnom ? '#1b090e' : '#07111a';
-    c.fillRect(0, 0, 512, 320);
-    c.strokeStyle = isAnom ? '#ff4757' : '#22d3ee';
-    c.lineWidth = 6;
-    c.strokeRect(8, 8, 496, 304);
 
-    c.fillStyle = isAnom ? '#ff6b2c' : '#22d3ee';
-    c.font = 'bold 22px monospace';
-    c.fillText('TERRACORTEX HMI // XCMG XE4000', 26, 44);
+    if (hmiMode === 'ghost_needle') {
+      // Arifah's Offline Counterfactual Recourse & Target Ghost Needle UI directly on 3D In-Cab Tablet!
+      const actual = simFx.ghostActual ?? 62;
+      const target = simFx.ghostTarget ?? 50;
+      const settled = !!simFx.ghostSettled;
+      c.fillStyle = '#061314';
+      c.fillRect(0, 0, 512, 320);
+      c.strokeStyle = settled ? '#10b981' : '#22d3ee';
+      c.lineWidth = 6;
+      c.strokeRect(8, 8, 496, 304);
 
-    // CMSI Radial Arc Gauge on right side of tablet
-    const cx = 412, cy = 152, r = 64;
-    c.lineWidth = 14;
-    c.strokeStyle = 'rgba(255,255,255,0.14)';
-    c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25); c.stroke();
-    c.strokeStyle = isAnom ? '#ff4757' : cmsi > 65 ? '#f4b41a' : '#22d3ee';
-    c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * (cmsi / 100))); c.stroke();
-    c.fillStyle = '#ffffff';
-    c.font = 'bold 38px sans-serif';
-    c.textAlign = 'center';
-    c.fillText(String(cmsi), cx, cy + 12);
-    c.font = '14px monospace';
-    c.fillStyle = '#94adc0';
-    c.fillText('CMSI', cx, cy + 36);
-    c.textAlign = 'left';
+      c.fillStyle = '#6ee7b7';
+      c.font = 'bold 20px monospace';
+      c.fillText('TARGET GHOST NEEDLE // OFFLINE 12.14 MS', 22, 40);
 
-    c.fillStyle = '#eef5fa';
-    c.font = 'bold 64px sans-serif';
-    c.fillText(`${Math.round(bar)} BAR`, 26, 134);
+      // Semicircular bucket angle gauge on left
+      const cx = 165, cy = 225, r = 108;
+      const a2r = deg => Math.PI - clamp((deg - 10) / 70, 0, 1) * Math.PI;
+      const seg = (d0, d1, col) => {
+        c.beginPath();
+        c.arc(cx, cy, r, a2r(d0), a2r(d1), false);
+        c.strokeStyle = col;
+        c.lineWidth = 18;
+        c.stroke();
+      };
+      seg(10, 25, '#f97316');
+      seg(25, 62, '#10b981');
+      seg(62, 80, '#ff4757');
 
-    c.fillStyle = isAnom ? '#ff4757' : '#10b981';
-    c.font = 'bold 24px monospace';
-    c.fillText(isAnom ? '!! HYDRAULIC ANOMALY' : '● SYSTEM NOMINAL', 26, 186);
+      // Green Target Ghost Needle
+      const gr = a2r(target);
+      c.save();
+      c.strokeStyle = '#10b981';
+      c.lineWidth = 7;
+      c.setLineDash([10, 6]);
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(gr) * (r + 12), cy - Math.sin(gr) * (r + 12));
+      c.stroke();
+      c.restore();
 
-    c.fillStyle = '#cbd5e1';
-    c.font = '20px monospace';
-    c.fillText(`STRATA: ${strata}`, 26, 236);
-    c.fillStyle = isAnom ? '#ffb18f' : '#22d3ee';
-    c.fillText(isAnom ? 'ADVISE: REDUCE DIG DEPTH' : 'ONNX P95: 0.78 MS · MQTT OK', 26, 276);
-    scrTex.needsUpdate = true;
+      // White Actual Needle
+      const wr = a2r(actual);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(wr) * (r - 4), cy - Math.sin(wr) * (r - 4));
+      c.stroke();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(cx, cy, 10, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 46px sans-serif';
+      c.fillText(`${actual}° → ${target}°`, 298, 128);
+      c.fillStyle = '#6ee7b7';
+      c.font = 'bold 22px monospace';
+      c.fillText(settled ? '● ZONA AMAN (<280 BAR)' : '→ IKUTI JARUM HIJAU', 298, 174);
+      c.fillStyle = '#cbd5e1';
+      c.font = '20px monospace';
+      c.fillText(`TEKANAN: ${Math.round(bar)} BAR`, 298, 222);
+      c.fillStyle = '#22d3ee';
+      c.fillText('SOFT CHIME · NO SIREN', 298, 266);
+      scrTex.needsUpdate = true;
+    } else if (hmiMode === 'panic_cloud') {
+      c.fillStyle = '#22060a';
+      c.fillRect(0, 0, 512, 320);
+      c.strokeStyle = '#ff4757';
+      c.lineWidth = 8;
+      c.strokeRect(8, 8, 496, 304);
+      c.fillStyle = '#ff4757';
+      c.font = 'bold 26px monospace';
+      c.fillText('!! OVERLOAD ALARM BISING !!', 26, 52);
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 74px sans-serif';
+      c.fillText(`${Math.round(bar)} BAR`, 26, 146);
+      c.fillStyle = '#ffb18f';
+      c.font = 'bold 24px monospace';
+      c.fillText('WAITING CLOUD RTT: 740 MS...', 26, 206);
+      c.fillStyle = '#ff9aa3';
+      c.font = '22px monospace';
+      c.fillText('NO STEERING GUIDE / FATIGUE', 26, 260);
+      scrTex.needsUpdate = true;
+    } else if (hmiMode === 'confounder_ok' || hmiMode === 'csp_dispatch') {
+      const okCase = hmiMode === 'confounder_ok';
+      c.fillStyle = okCase ? '#051513' : '#08111d';
+      c.fillRect(0, 0, 512, 320);
+      c.strokeStyle = '#10b981';
+      c.lineWidth = 6;
+      c.strokeRect(8, 8, 496, 304);
+      c.fillStyle = '#6ee7b7';
+      c.font = 'bold 22px monospace';
+      c.fillText('NEURO-SYMBOLIC CORTEX + CSP', 26, 46);
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 46px sans-serif';
+      c.fillText(okCase ? 'HARD ROCK SEHAT' : 'CSP VERIFIED WO', 26, 128);
+      c.fillStyle = '#22d3ee';
+      c.font = 'bold 24px monospace';
+      c.fillText(okCase ? 'POMPA OK (α=0.28) · NO DISPATCH' : 'OEM SAP OK · RUL AMAN', 26, 188);
+      c.fillStyle = '#6ee7b7';
+      c.font = '22px monospace';
+      c.fillText(okCase ? '0% SALAH KIRIM MEKANIK' : 'REFLEXION PASS · 0% VIOLATION', 26, 248);
+      scrTex.needsUpdate = true;
+    } else {
+      // 1. Default Rugged Tablet 512×320
+      c.fillStyle = isAnom ? '#1b090e' : '#07111a';
+      c.fillRect(0, 0, 512, 320);
+      c.strokeStyle = isAnom ? '#ff4757' : '#22d3ee';
+      c.lineWidth = 6;
+      c.strokeRect(8, 8, 496, 304);
+
+      c.fillStyle = isAnom ? '#ff6b2c' : '#22d3ee';
+      c.font = 'bold 22px monospace';
+      c.fillText('TERRACORTEX HMI // XCMG XE4000', 26, 44);
+
+      const cx = 412, cy = 152, r = 64;
+      c.lineWidth = 14;
+      c.strokeStyle = 'rgba(255,255,255,0.14)';
+      c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25); c.stroke();
+      c.strokeStyle = isAnom ? '#ff4757' : cmsi > 65 ? '#f4b41a' : '#22d3ee';
+      c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * (cmsi / 100))); c.stroke();
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 38px sans-serif';
+      c.textAlign = 'center';
+      c.fillText(String(cmsi), cx, cy + 12);
+      c.font = '14px monospace';
+      c.fillStyle = '#94adc0';
+      c.fillText('CMSI', cx, cy + 36);
+      c.textAlign = 'left';
+
+      c.fillStyle = '#eef5fa';
+      c.font = 'bold 64px sans-serif';
+      c.fillText(`${Math.round(bar)} BAR`, 26, 134);
+
+      c.fillStyle = isAnom ? '#ff4757' : '#10b981';
+      c.font = 'bold 24px monospace';
+      c.fillText(isAnom ? '!! HYDRAULIC ANOMALY' : '● SYSTEM NOMINAL', 26, 186);
+
+      c.fillStyle = '#cbd5e1';
+      c.font = '20px monospace';
+      c.fillText(`STRATA: ${strata}`, 26, 236);
+      c.fillStyle = isAnom ? '#ffb18f' : '#22d3ee';
+      c.fillText(isAnom ? 'ADVISE: REDUCE DIG DEPTH' : 'ONNX P95: 0.78 MS · MQTT OK', 26, 276);
+      scrTex.needsUpdate = true;
+    }
 
     // 2. Physical SSD1306 128×64 OLED Display
     const o = oledCtx;
@@ -519,21 +627,32 @@ export function buildTerraCortexSensors(mats, mountTargets) {
     o.fillRect(0, 0, 128, 64);
     o.fillStyle = '#38bdf8';
     o.font = 'bold 12px monospace';
-    o.fillText('EX-01 MQTT:OK', 6, 15);
+    o.fillText(
+      hmiMode === 'int8_qatr' ? 'INT8 QATR:OK' : hmiMode === 'slow_blind' ? '0.4HZ TILING' : 'EX-01 MQTT:OK',
+      6,
+      15,
+    );
     o.fillStyle = isAnom ? '#ff6b2c' : '#e0f2fe';
     o.font = 'bold 18px monospace';
     o.fillText(`${Math.round(bar)} BAR`, 6, 37);
     o.font = '12px monospace';
-    o.fillText(`CMSI:${cmsi} ${isAnom ? 'ALRT' : 'OK'}`, 6, 56);
+    o.fillText(
+      hmiMode === 'ghost_needle' ? 'GHOST 12MS' : `CMSI:${cmsi} ${isAnom ? 'ALRT' : 'OK'}`,
+      6,
+      56,
+    );
     oledTex.needsUpdate = true;
   }
 
   // ---- 7. LIVE TELEMETRY DATA FLOW PARTICLES (Sensors -> ESP32 -> HMI) ----
   const PACKETS = 84;
-  const pktMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 });
-  const packets = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 8, 6), pktMat, PACKETS);
+  const pktMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+  const packets = new THREE.InstancedMesh(new THREE.SphereGeometry(0.038, 8, 6), pktMat, PACKETS);
   packets.frustumCulled = false;
   packets.renderOrder = 7;
+  const _initCol = new THREE.Color(0x22d3ee);
+  for (let i = 0; i < PACKETS; i++) packets.setColorAt(i, _initCol);
+  if (packets.instanceColor) packets.instanceColor.needsUpdate = true;
 
   // ---- 8. LUXURY STUDIO MIRROR FLOOR, SCULPTED BASALT ORE BED & DIGGING SPARKS ----
   const stage = new THREE.Group();
@@ -754,29 +873,53 @@ export function buildTerraCortexSensors(mats, mountTargets) {
   const _m0 = new THREE.Matrix4();
   const _e0 = new THREE.Euler();
   const _cNormal = new THREE.Color(0x22d3ee);
+  const _cEmerald = new THREE.Color(0x10b981);
+  const _cGold = new THREE.Color(0xf4b41a);
   const _cWarn = new THREE.Color(0xff6b2c);
   const _cCrit = new THREE.Color(0xff4757);
+  const _cDim = new THREE.Color(0x64748b);
   const _cRockChip = new THREE.Color(0x4b5563);
   const _cWork = new THREE.Color();
 
   let lastDrawTick = -1;
 
-  function update(S, t, telemetry, dataFlowOn) {
+  function update(S, t, telemetry, dataFlowOn, simFx = null) {
     const ex = S.expl;
-    const isAnom = telemetry.bar > 285 || telemetry.cmsi >= 82;
+    const isAnom =
+      telemetry.isAnom !== undefined ? telemetry.isAnom : telemetry.bar > 285 || telemetry.cmsi >= 82;
+    const psMode = simFx?.psSampleMode || 'normal';
+    const pktMode = simFx?.packetMode || 'normal';
+    const hmiMode = simFx?.hmiMode || 'default';
+    const pumpOk = !!simFx?.pumpHealthyOverride;
 
     // 1. PS1–PS4 Manifold pops up slightly during HYDRAULIC isolation
     psGroup.position.y = 0.60 + S.pump * 0.30 + ex * 0.34;
-    _cWork.copy(isAnom ? _cCrit : telemetry.bar > 235 ? _cWarn : _cNormal);
+    if (pumpOk) {
+      _cWork.copy(_cEmerald);
+    } else if (psMode === 'slow_tiling') {
+      _cWork.copy(_cDim);
+    } else {
+      _cWork.copy(isAnom ? _cCrit : telemetry.bar > 235 ? _cWarn : _cNormal);
+    }
     psRings.forEach((rm, i) => {
       rm.color.copy(_cWork);
       rm.emissive.copy(_cWork);
-      rm.emissiveIntensity = 0.7 + 0.55 * Math.sin(t * 4.0 + i * 0.9);
+      if (psMode === 'slow_tiling') {
+        // Sluggish 1 sample / 2.5s blink!
+        const blink = (t % 2.5) < 0.22 ? 1.0 : 0.14;
+        rm.emissiveIntensity = blink;
+      } else if (psMode === 'fast_100hz') {
+        rm.emissiveIntensity = 0.9 + 0.65 * Math.sin(t * 18.0 + i * 1.1);
+      } else {
+        rm.emissiveIntensity = 0.7 + 0.55 * Math.sin(t * 4.0 + i * 0.9);
+      }
     });
-    const wScale = 0.8 + ((t * 1.4) % 1) * 1.4;
+    const wRate = psMode === 'fast_100hz' ? 2.4 : 1.4;
+    const wScale = 0.8 + ((t * wRate) % 1) * 1.45;
     psWaveMesh.scale.setScalar(wScale);
-    psWaveMat.color.copy(_cWork);
-    psWaveMat.opacity = (1 - ((t * 1.4) % 1)) * (0.28 + S.pump * 0.45 + (isAnom ? 0.25 : 0));
+    psWaveMat.color.copy(psMode === 'slow_tiling' ? _cCrit : _cWork);
+    psWaveMat.opacity =
+      (1 - ((t * wRate) % 1)) * (0.28 + S.pump * 0.45 + (isAnom || psMode === 'slow_tiling' ? 0.32 : 0));
 
     // 2. NTC Oil Temp shifts cyan -> amber with temperature
     const tempRatio = clamp((telemetry.temp - 62) / 16, 0, 1);
@@ -819,17 +962,35 @@ export function buildTerraCortexSensors(mats, mountTargets) {
     hmiGroup.position.x = 0.34 + S.edgeIso * 0.94 + ex * 0.56;
     hmiGroup.position.z = 0.44 + S.edgeIso * 0.28;
     hmiGroup.rotation.y = mix(-0.35, 1.05, S.edgeIso);
-    hmiWarnLedMat.emissiveIntensity = isAnom ? 0.5 + 1.5 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2.4)) : 0.12;
+    const showLoudBuzzer = hmiMode === 'panic_cloud' || (hmiMode === 'default' && isAnom) || hmiMode === 'int8_qatr';
+    const showSoftChime = hmiMode === 'ghost_needle' && !!simFx?.ghostSettled;
+    hmiWarnLedMat.color.copy(showSoftChime || hmiMode === 'confounder_ok' ? _cEmerald : _cCrit);
+    hmiWarnLedMat.emissive.copy(hmiWarnLedMat.color);
+    hmiWarnLedMat.emissiveIntensity = showLoudBuzzer
+      ? 0.6 + 1.6 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2.8))
+      : showSoftChime
+        ? 0.9
+        : 0.14;
     if (buzzerWave) {
-      const bp = (t * 2.2) % 1;
-      buzzerWave.scale.setScalar(0.8 + bp * 2.2);
-      buzzerWaveMat.opacity = isAnom ? (1 - bp) * 0.85 : 0;
+      if (showLoudBuzzer) {
+        const bp = (t * 2.5) % 1;
+        buzzerWave.scale.setScalar(0.8 + bp * 2.4);
+        buzzerWaveMat.color.setHex(hmiMode === 'int8_qatr' ? 0x22d3ee : 0xff4757);
+        buzzerWaveMat.opacity = (1 - bp) * 0.88;
+      } else if (showSoftChime) {
+        const bp = (t * 0.9) % 1;
+        buzzerWave.scale.setScalar(0.8 + bp * 1.3);
+        buzzerWaveMat.color.setHex(0x10b981);
+        buzzerWaveMat.opacity = (1 - bp) * 0.45;
+      } else {
+        buzzerWaveMat.opacity = 0;
+      }
     }
 
-    const tick = Math.floor(t * 10);
+    const tick = Math.floor(t * 12);
     if (tick !== lastDrawTick) {
       lastDrawTick = tick;
-      drawDisplays(telemetry.cmsi, telemetry.bar, telemetry.strata, isAnom);
+      drawDisplays(telemetry.cmsi, telemetry.bar, telemetry.strata, isAnom, simFx);
     }
 
     // 6. Real-Time Rock Chips & Friction Sparks sprayed from live Bucket Teeth during excavation!
@@ -884,10 +1045,10 @@ export function buildTerraCortexSensors(mats, mountTargets) {
       sp.position.z = bz;
     });
 
-    // 8. Live Telemetry Data Flow Particles
-    pktMat.color.copy(isAnom ? _cWarn : _cNormal);
+    // 8. Live Telemetry Data Flow Particles (Supports Multi-Rate Chaos, Event-Time Alignment & 100Hz/Slow Tiling!)
     const routes = [
       [anchors.psArray, anchors.espEdge],
+      [anchors.oilTemp, anchors.espEdge],
       [anchors.imuNode, anchors.espEdge],
       [anchors.bktEncoder, anchors.espEdge],
       [anchors.espEdge, anchors.cabHmi],
@@ -898,18 +1059,77 @@ export function buildTerraCortexSensors(mats, mountTargets) {
         packets.setMatrixAt(i, _m0);
         continue;
       }
-      const route = routes[i % routes.length];
+
+      const rIdx = i % routes.length;
+      const route = routes[rIdx];
       route[0].getWorldPosition(_p0);
       route[1].getWorldPosition(_p1);
-      const u = (t * (0.48 + hash(i * 3 + 1) * 0.24) + hash(i * 7 + 2)) % 1;
+
+      let u = (t * (0.48 + hash(i * 3 + 1) * 0.24) + hash(i * 7 + 2)) % 1;
+      let scale = Math.sin(u * Math.PI) * (0.65 + hash(i) * 0.55);
+      _cWork.copy(isAnom && !pumpOk ? _cWarn : _cNormal);
+
+      if (pktMode === 'slow_tiling') {
+        if (i % 9 !== 0) {
+          scale = 0;
+        } else {
+          u = (t / 2.5 + hash(i) * 0.1) % 1;
+          scale = Math.sin(u * Math.PI) * 1.15;
+          _cWork.copy(_cWarn);
+        }
+      } else if (pktMode === 'fast_100hz') {
+        u = (t * 1.15 + i / PACKETS) % 1;
+        scale = Math.sin(u * Math.PI) * 0.95;
+        _cWork.copy(rIdx === 0 || rIdx === 4 ? _cEmerald : _cNormal);
+      } else if (pktMode === 'chaos') {
+        if (rIdx === 1 && i % 3 !== 0) {
+          scale = 0;
+        } else {
+          const glitch = i % 7;
+          if (glitch === 0) {
+            u = (t * 0.22 + hash(i * 5)) % 1;
+            if (u > 0.35 && u < 0.62) u = 0.35 + (u - 0.35) * 0.15;
+            _cWork.copy(_cWarn);
+            scale = 1.15;
+          } else if (glitch === 1) {
+            u = 1 - ((t * 0.72 + hash(i * 11)) % 1);
+            _cWork.copy(_cGold);
+            scale = 1.05;
+          } else if (glitch === 2) {
+            u = (t * 0.85 + hash(i * 13)) % 1;
+            _cWork.copy(_cCrit);
+            scale = 1.35 * Math.sin(u * Math.PI);
+          } else if (glitch === 3) {
+            u = (t * 0.62 + Math.floor(i / 2) * 0.13) % 1;
+            _cWork.copy(_cGold);
+            scale = 1.1 * Math.sin(u * Math.PI);
+          } else {
+            u = (t * (rIdx === 0 ? 1.05 : 0.65) + hash(i * 7)) % 1;
+            _cWork.copy(rIdx === 1 ? _cGold : _cNormal);
+          }
+        }
+      } else if (pktMode === 'aligned_watermark') {
+        const cohort = Math.floor(i / routes.length) / Math.ceil(PACKETS / routes.length);
+        u = (t * 0.72 + cohort) % 1;
+        scale = Math.sin(u * Math.PI) * 1.0;
+        _cWork.copy(rIdx === 4 ? _cEmerald : _cNormal);
+      }
+
+      if (scale <= 0.01) {
+        _m0.makeScale(0, 0, 0);
+        packets.setMatrixAt(i, _m0);
+        continue;
+      }
+
       _pm.lerpVectors(_p0, _p1, u);
       _pm.y += Math.sin(u * Math.PI) * (0.45 + (i % 4) * 0.12);
-      const scale = Math.sin(u * Math.PI) * (0.65 + hash(i) * 0.55);
       _s0.setScalar(Math.max(0.0001, scale));
       _m0.compose(_pm, _q0, _s0);
       packets.setMatrixAt(i, _m0);
+      packets.setColorAt(i, _cWork);
     }
     packets.instanceMatrix.needsUpdate = true;
+    if (packets.instanceColor) packets.instanceColor.needsUpdate = true;
   }
 
   return {
