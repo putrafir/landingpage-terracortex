@@ -28,6 +28,7 @@ import {
   renderProblemVisualizer,
 } from './problem-scenarios.js';
 import { buildProblemFx } from './problem-fx.js';
+import { createSlide3Stage } from './slide3-stage.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -190,7 +191,6 @@ const ASM = {
   'BOOM IMU': 10.40,
   BUCKET: 13.30,
   'ESP32 EDGE': 16.05,
-  'ROCK ALERT': 4.15,
 };
 const DOCK_LABELS = {
   HERO: 'Hero',
@@ -198,7 +198,6 @@ const DOCK_LABELS = {
   'BOOM IMU': 'IMU',
   BUCKET: 'Bucket',
   'ESP32 EDGE': 'ESP32',
-  'ROCK ALERT': 'Alert',
 };
 const asmEls = {};
 const disEls = {};
@@ -219,11 +218,11 @@ explodeTab.textContent = 'Exploded';
 explodeTab.onclick = () => focusSensorAt(19.25);
 $('asm').append(explodeTab);
 
-/* ---------- 4 Problem Simulation Mode State & Dock Controls ---------- */
-let simMode = 'problems'; // 'problems' | 'hardware'
-let activeProblemId = null; // null = Overview, or one of PROBLEM_ORDER
+/* ---------- Hero Mode State (Default: Pure Hardware Mode; Saved Q&A Upgrade Demo on demand) ---------- */
+let simMode = 'hardware'; // 'hardware' (default Slide 1) | 'problems' (saved Q&A Upgrade TA demo)
+let activeProblemId = null;
 let problemIsSolution = false;
-let problemSubCase = 'rock_healthy'; // 'rock_healthy' | 'pump_fault' (for M4 fleet-ops)
+let problemSubCase = 'rock_healthy';
 let simClock = 0;
 let activeSimFx = null;
 let activeVizState = null;
@@ -252,9 +251,11 @@ const problemTabEls = {};
 }
 
 function setDockMode(mode) {
-  simMode = mode === 'hardware' ? 'hardware' : 'problems';
+  simMode = mode === 'problems' ? 'problems' : 'hardware';
   const isProb = simMode === 'problems';
   $('dockShell').classList.toggle('mode-problems', isProb);
+  $('dockModeSwitch').hidden = !isProb;
+  $('qaDemoBanner').hidden = !isProb;
   $('problemTabs').hidden = !isProb;
   $('asm').hidden = isProb;
   $('dockMeta').hidden = isProb;
@@ -272,9 +273,21 @@ function setDockMode(mode) {
     $('inspectorCard').classList.remove('show');
     syncProblemCardUI();
   } else {
+    activeProblemId = null;
     $('problemCard').classList.remove('show');
     document.body.classList.remove('problem-active', 'sim-solution', 'sim-problem');
   }
+}
+
+function openQaUpgradeDemo(problemId) {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setDockMode('problems');
+  selectProblem(problemId || PROBLEM_ORDER[0], true);
+}
+
+function exitQaUpgradeDemo() {
+  setDockMode('hardware');
+  resumeTour(ASM.HERO);
 }
 
 function syncProblemCardUI() {
@@ -404,9 +417,14 @@ $('pcSubCaseBar').addEventListener('click', e => {
   syncProblemCardUI();
 });
 
-$('pcCloseBtn').onclick = () => selectProblem(null);
+$('pcCloseBtn').onclick = () => exitQaUpgradeDemo();
+$('qaExitBtn').onclick = () => exitQaUpgradeDemo();
 $('pcPrevBtn').onclick = () => cyclePrevProblem();
 $('pcNextBtn').onclick = () => cycleNextProblem();
+
+document.querySelectorAll('button[data-qa-demo]').forEach(btn => {
+  btn.addEventListener('click', () => openQaUpgradeDemo(btn.dataset.qaDemo));
+});
 
 const manual = {};
 let manSec = null;
@@ -450,11 +468,44 @@ hudToggle.addEventListener('change', () => {
   }
 });
 
+const SLIDE_IDS = [
+  'heroSection',
+  'achievementSection',
+  'problem3dSection',
+  'goalSection',
+  'archSection',
+  'upgradeSection',
+];
+let currentSlideIdx = 0;
+
 const topnav = $('topnav');
 const navSectionLinks = [...document.querySelectorAll('.nav-link[data-nav]')];
 const setActiveNav = id => {
-  navSectionLinks.forEach(link => link.classList.toggle('on', link.dataset.nav === id));
+  const mapped = id === 'teamSection' ? 'sensorsSection' : id;
+  navSectionLinks.forEach(link => link.classList.toggle('on', link.dataset.nav === mapped));
+  const sIdx = SLIDE_IDS.indexOf(id);
+  if (sIdx >= 0) {
+    currentSlideIdx = sIdx;
+    if ($('slideCounter')) $('slideCounter').textContent = `0${sIdx + 1} / 06`;
+  } else if ($('slideCounter')) {
+    $('slideCounter').textContent = 'LAMPIRAN';
+  }
 };
+
+function goToSlide(idx) {
+  const targetIdx = clamp(idx, 0, SLIDE_IDS.length - 1);
+  currentSlideIdx = targetIdx;
+  const targetId = SLIDE_IDS[targetIdx];
+  setActiveNav(targetId);
+  if (targetId === 'heroSection') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    $(targetId)?.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+$('prevSlideBtn')?.addEventListener('click', () => goToSlide(currentSlideIdx - 1));
+$('nextSlideBtn')?.addEventListener('click', () => goToSlide(currentSlideIdx + 1));
 
 navSectionLinks.forEach(link => {
   link.addEventListener('click', e => {
@@ -479,13 +530,136 @@ if ('IntersectionObserver' in window) {
       const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
       if (visible[0]) setActiveNav(visible[0].target.id);
     },
-    { threshold: [0.2, 0.5], rootMargin: '-15% 0px -45% 0px' },
+    { threshold: [0.2, 0.45], rootMargin: '-15% 0px -45% 0px' },
   );
-  ['heroSection', 'sensorsSection', 'teamSection'].forEach(id => {
+  [...SLIDE_IDS, 'sensorsSection', 'teamSection'].forEach(id => {
     const el = $(id);
     if (el) secObs.observe(el);
   });
 }
+
+/* ---------- Slide 2 Lightbox, Slide 3 Dual-Excavator 3D Stage, Slide 4 & 5 Spotlights ---------- */
+const photoLightbox = $('photoLightbox');
+if (photoLightbox) {
+  const openLb = card => {
+    $('lbImg').src = card.dataset.lightbox;
+    $('lbImg').alt = card.dataset.caption || '';
+    $('lbCaption').textContent = card.dataset.caption || '';
+    photoLightbox.showModal();
+  };
+  document.querySelectorAll('[data-lightbox]').forEach(card => {
+    card.addEventListener('click', () => openLb(card));
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openLb(card);
+      }
+    });
+  });
+  $('lbCloseBtn')?.addEventListener('click', () => photoLightbox.close());
+}
+
+const slide3Stage = createSlide3Stage($('slide3Canvas'));
+let slide3Visible = false;
+if ('IntersectionObserver' in window && $('problem3dSection')) {
+  new IntersectionObserver(
+    entries => {
+      slide3Visible = entries[0]?.isIntersecting ?? false;
+      slide3Stage.setVisible(slide3Visible);
+    },
+    { rootMargin: '120px 0px', threshold: 0.02 },
+  ).observe($('problem3dSection'));
+}
+
+const HOUR_PRESETS = {
+  250: {
+    fatA: 9, lblA: '9% · SANGAT RINGAN',
+    fatB: 38, lblB: '38% · BEBAN BERAT',
+    note: 'Baru 250 jam: Unit B di batu keras sudah 4× lebih lelah dibanding Unit A!',
+  },
+  500: {
+    fatA: 18, lblA: '18% · RINGAN',
+    fatB: 74, lblB: '74% · KRITIS',
+    note: 'Di 500 jam: Unit A masih segar (over-maintenance), Unit B sudah kritis!',
+  },
+  1000: {
+    fatA: 36, lblA: '36% · NORMAL',
+    fatB: 100, lblB: '100% · RISIKO BREAKDOWN',
+    note: 'Di 1.000 jam: Unit B melewati batas fatigue jauh sebelum jadwal servis besar!',
+  },
+  2000: {
+    fatA: 68, lblA: '68% · LAYAK SERVIS',
+    fatB: 100, lblB: '100% · OVERDUE BERAT',
+    note: 'Jadwal kaku 2.000 jam menyamakan dua unit dengan tingkat kerusakan kontras!',
+  },
+};
+
+function setSlide3Hours(h) {
+  const cfg = HOUR_PRESETS[h] || HOUR_PRESETS[500];
+  const fmtH = h >= 1000 ? `${(h / 1000).toFixed(0)}.000 JAM` : `${h} JAM`;
+  slide3Stage.setHours(h);
+  document.querySelectorAll('[data-s3-hours]').forEach(el => { el.textContent = fmtH; });
+  if ($('s3VsHours')) $('s3VsHours').textContent = `${fmtH} = ${fmtH}`;
+  if ($('s3FatigueAVal')) $('s3FatigueAVal').textContent = cfg.lblA;
+  if ($('s3FatigueABar')) $('s3FatigueABar').style.width = `${cfg.fatA}%`;
+  if ($('s3FatigueBVal')) $('s3FatigueBVal').textContent = cfg.lblB;
+  if ($('s3FatigueBBar')) $('s3FatigueBBar').style.width = `${cfg.fatB}%`;
+  if ($('s3ScheduleNote')) $('s3ScheduleNote').textContent = cfg.note;
+  $('s3HourBtns')?.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.hours) === h));
+}
+
+$('s3HourBtns')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-hours]');
+  if (btn) setSlide3Hours(Number(btn.dataset.hours));
+});
+
+$('s3Tabs')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-s3-tab]');
+  if (!btn) return;
+  const tab = btn.dataset.s3Tab;
+  slide3Stage.setTab(tab);
+  $('s3Tabs').querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $('s3ParadoxHud').hidden = tab !== 'paradox';
+  $('s3FragHud').hidden = tab !== 'fragmented';
+  $('s3Caption').innerHTML =
+    tab === 'paradox'
+      ? 'Perawatan ekskavator umumnya masih memakai jadwal kaku berbasis <b>jam operasional</b> (250 / 500 / 1.000 / 2.000 jam). Padahal dua unit dengan jam kerja sama persis mengalami tingkat kelelahan mesin yang jauh berbeda antara menggali <b>tanah lunak</b> dan menghantam <b>batuan keras</b>.'
+      : 'Alat berat modern sudah memiliki banyak sensor bawaan seperti <b>Komatsu Komtrax Plus</b> dan <b>Hitachi ConSite Mine</b>, tetapi datanya masih terpecah sebagai angka pemantauan pasif—belum disatukan menjadi konteks stres (<b>CMSI</b>) bagi <b>operator, manajer armada, dan tim pemeliharaan</b>.';
+});
+
+$('s3UnifiedToggle')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-unified]');
+  if (!btn) return;
+  const isUni = btn.dataset.unified === 'true';
+  slide3Stage.setUnified(isUni);
+  $('s3FragHud').classList.toggle('is-unified', isUni);
+  $('s3UnifiedToggle').querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.classList.toggle('on', on);
+    b.classList.toggle('is-problem', b.dataset.unified === 'false');
+    b.classList.toggle('is-solution', b.dataset.unified === 'true');
+  });
+  $('s3StakeStack')?.querySelectorAll('p[data-passive]').forEach(p => {
+    p.textContent = isUni ? p.dataset.unified : p.dataset.passive;
+  });
+});
+
+// Slide 4 & Slide 5 interactive spotlight click
+$('goalUsers')?.addEventListener('click', e => {
+  const card = e.target.closest('.goal-user-card');
+  if (!card) return;
+  $('goalUsers').querySelectorAll('.goal-user-card').forEach(c => c.classList.toggle('on', c === card));
+});
+
+$('archFlow')?.addEventListener('click', e => {
+  const stage = e.target.closest('.arch-stage');
+  if (!stage) return;
+  $('archFlow').querySelectorAll('.arch-stage').forEach(s => s.classList.toggle('on', s === stage));
+});
 
 function cycleNextSensor() {
   const sec = lastSec || SECT[0];
@@ -493,7 +667,6 @@ function cycleNextSensor() {
   else if (sec.b === 'HYDRAULIC') focusSensorAt(ASM['BOOM IMU']);
   else if (sec.b === 'BOOM IMU') focusSensorAt(ASM.BUCKET);
   else if (sec.b === 'BUCKET') focusSensorAt(ASM['ESP32 EDGE']);
-  else if (sec.b === 'ESP32 EDGE') focusSensorAt(ASM['ROCK ALERT']);
   else focusSensorAt(ASM.HYDRAULIC);
 }
 
@@ -507,8 +680,7 @@ $('heroCta').onclick = () => {
 $('heroExplodeCta').onclick = () => {
   const isExpl = simMode === 'hardware' && (flag('EXPLODED') || (lastSec && lastSec.det));
   if (isExpl) {
-    setDockMode('problems');
-    selectProblem(null);
+    resumeTour(ASM.HERO);
   } else {
     setDockMode('hardware');
     focusSensorAt(19.25);
@@ -994,24 +1166,34 @@ rail.addEventListener('keydown', e => {
 });
 
 addEventListener('keydown', e => {
-  if ($('glbDialog').open) return;
+  if ($('glbDialog').open || $('photoLightbox')?.open) return;
   if (activeDetailId) {
     if (e.key === 'Escape') closeSensorDetail();
     return;
   }
-  if (e.code === 'Space') {
+  if (e.key === 'PageDown' || (e.altKey && e.key === 'ArrowDown')) {
+    e.preventDefault();
+    goToSlide(currentSlideIdx + 1);
+    return;
+  }
+  if (e.key === 'PageUp' || (e.altKey && e.key === 'ArrowUp')) {
+    e.preventDefault();
+    goToSlide(currentSlideIdx - 1);
+    return;
+  }
+  if (e.code === 'Space' && heroVisible) {
     e.preventDefault();
     $('play').click();
-  } else if (e.key === '1') {
+  } else if (simMode === 'problems' && e.key === '1') {
     selectProblem(PROBLEM_ORDER[0]);
-  } else if (e.key === '2') {
+  } else if (simMode === 'problems' && e.key === '2') {
     selectProblem(PROBLEM_ORDER[1]);
-  } else if (e.key === '3') {
+  } else if (simMode === 'problems' && e.key === '3') {
     selectProblem(PROBLEM_ORDER[2]);
-  } else if (e.key === '4') {
+  } else if (simMode === 'problems' && e.key === '4') {
     selectProblem(PROBLEM_ORDER[3]);
-  } else if (e.key === '0' || e.key === 'Escape') {
-    if (simMode === 'problems' && activeProblemId) selectProblem(null);
+  } else if (simMode === 'problems' && (e.key === '0' || e.key === 'Escape')) {
+    exitQaUpgradeDemo();
   } else if ((e.key === 't' || e.key === 'T') && simMode === 'problems' && activeProblemId) {
     problemIsSolution = !problemIsSolution;
     syncProblemCardUI();
@@ -1020,7 +1202,8 @@ addEventListener('keydown', e => {
     hudToggle.dispatchEvent(new Event('change'));
   } else if (e.key === 'e' || e.key === 'E') {
     if (simMode === 'problems') {
-      $('heroExplodeCta').click();
+      exitQaUpgradeDemo();
+      focusSensorAt(19.25);
     } else {
       manual.EXPLODED = !flag('EXPLODED');
       manSec = lastSec;
@@ -1557,6 +1740,9 @@ function loop(now) {
         renderer.render(scene, camera);
         hud(playT);
       }
+      if (slide3Visible) {
+        slide3Stage.render(wall);
+      }
       for (const p of cardPreviews) {
         if (!p.visible) continue;
         if (!p.dragging && !prefersReduced) p.yaw += dt * 0.42;
@@ -1567,7 +1753,8 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-syncProblemCardUI();
+setDockMode('hardware');
+setSlide3Hours(500);
 document.fonts.ready.then(() => {
   apply(playT, performance.now() / 1000);
   hud(playT);
